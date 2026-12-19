@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#faf8f5">
+  <title>动力沙切块塑形</title>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="levels.js"></script>
+  <script defer src="engine.js"></script>
+  <script defer src="audio.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <div class="shell">
+    <header class="masthead">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <h1>动力沙切块塑形</h1>
+      </div>
+      <div class="preferences" aria-label="游戏设置">
+        <button id="sound" class="setting" type="button" aria-pressed="true"><span aria-hidden="true">♫</span> 声音</button>
+        <button id="motion" class="setting" type="button" aria-pressed="false"><span aria-hidden="true">≈</span> 减弱动效</button>
+      </div>
+    </header>
+
+    <main>
+      <section aria-labelledby="level-title">
+        <div class="intro">
+          <div>
+            <span id="level-number" class="level-number"></span>
+            <h2 id="level-title"></h2>
+            <p id="level-brief"></p>
+          </div>
+          <ol class="steps" aria-label="当前工序">
+            <li>装沙压模</li>
+            <li>切沙</li>
+            <li>拾晶</li>
+          </ol>
+        </div>
+
+        <div class="studio">
+          <section class="bench" aria-label="切沙工作台">
+            <div class="scene">
+              <canvas id="sand" tabindex="0" aria-label="切沙画布" aria-describedby="scene-hint keyboard-help"></canvas>
+              <p id="keyboard-help" class="sr-only">方向键移动准星，左方括号和右方括号转动切线，空格键操作工具或拾取晶核。</p>
+              <div class="scene-meta" aria-hidden="true">
+                <span id="mold-name"></span>
+                <span id="sand-status"></span>
+              </div>
+              <p id="scene-hint" class="scene-hint" role="status"></p>
+            </div>
+            <div class="tray">
+              <div class="tray-label">
+                <span class="tray-mark" aria-hidden="true">◇</span>
+                <div><h3>晶核托盘</h3><p id="gem-count"></p></div>
+              </div>
+              <div id="gem-slots" class="gem-slots" role="group" aria-label="晶核收集槽"></div>
+            </div>
+          </section>
+
+          <aside class="controls" aria-labelledby="control-title">
+            <div class="control-head">
+              <h3 id="control-title"></h3>
+              <p id="control-help"></p>
+            </div>
+            <div id="palette" class="palette" role="group" aria-label="彩沙层"></div>
+            <div id="tool-list" class="tool-list" role="group" aria-label="切沙工具" hidden></div>
+            <button id="press" class="primary" type="button"></button>
+            <div class="history">
+              <button id="undo" type="button"><span aria-hidden="true">↶</span> 撤回</button>
+              <button id="refill" type="button"><span aria-hidden="true">↻</span> 重新装沙</button>
+            </div>
+          </aside>
+        </div>
+      </section>
+
+      <section class="catalog" aria-labelledby="catalog-title">
+        <div class="catalog-head">
+          <h2 id="catalog-title">彩沙关卡</h2>
+          <p id="progress"></p>
+        </div>
+        <div id="level-list" class="level-list"></div>
+      </section>
+    </main>
+  </div>
+  <script src="../../back-pill.js" defer></script>
+</body>
+</html>

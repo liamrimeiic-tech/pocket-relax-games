@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#15161c">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="掌心解压">
+  <meta name="description" content="精选 8 款纯离线高触感解压小游戏，支持手机全屏畅玩与本地进度保存。">
+  <title>掌心解压小游戏</title>
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" type="image/svg+xml" href="./icon.svg">
+  <link rel="apple-touch-icon" sizes="192x192" href="./icon-192.png">
+  <link rel="stylesheet" href="./style.css">
+  <script src="./app.js" defer></script>
+</head>
+<body>
+  <svg class="icon-defs" aria-hidden="true" focusable="false">
+    <defs>
+      <symbol id="cover-peel" viewBox="0 0 120 80">
+        <rect width="120" height="80" rx="14" fill="#231c2e"/>
+        <rect x="20" y="18" width="80" height="44" rx="8" fill="#f3d8a7"/>
+        <path d="M20 34c22-4 44-4 80 0v28H20Z" fill="#df7a63"/>
+        <path d="M58 14l14 48h-10L48 14Z" fill="#e9edf5" opacity=".92"/>
+        <circle cx="88" cy="27" r="6" fill="#fff5cf"/>
+      </symbol>
+      <symbol id="cover-pipette" viewBox="0 0 120 80">
+        <rect width="120" height="80" rx="14" fill="#17242c"/>
+        <circle cx="38" cy="48" r="16" fill="#5fd0b8" opacity=".88"/>
+        <circle cx="62" cy="42" r="14" fill="#f29ab2" opacity=".9"/>
+        <circle cx="84" cy="49" r="15" fill="#77b6f5" opacity=".88"/>
+        <path d="M62 10l8 22h-16Z" fill="#f4f8fc" opacity=".92"/>
+        <circle cx="62" cy="36" r="4" fill="#ffe17d"/>
+      </symbol>
+      <symbol id="cover-bubble" viewBox="0 0 120 80">
+        <rect width="120" height="80" rx="14" fill="#182729"/>
+        <rect x="18" y="16" width="84" height="48" rx="9" fill="#2f5b63" stroke="#7ecfd6" stroke-width="2"/>
+        <circle cx="44" cy="36" r="12" fill="#b7f2f5" fill-opacity=".42" stroke="#d8fcff" stroke-width="1.8"/>
+        <circle cx="72" cy="46" r="8" fill="#b7f2f5" fill-opacity=".42" stroke="#d8fcff" stroke-width="1.6"/>
+        <circle cx="84" cy="28" r="5" fill="#e5feff" fill-opacity=".68"/>
+      </symbol>
+      <symbol id="cover-pottery" viewBox="0 0 120 80">
+        <rect width="120" height="80" rx="14" fill="#2a211b"/>
+        <ellipse cx="60" cy="61" rx="34" ry="7" fill="#7a583f"/>
+        <path d="M47 19h26l-3 10c12 8 16 19 8 30H42c-8-11-4-22 8-30Z" fill="#d9c6aa" stroke="#8a6a4d" stroke-width="2"/>
+        <path d="M41 44q19 6 38 0" fill="none" stroke="#53858a" stroke-width="3" stroke-linecap="round"/>
+      </symbol>
+      <symbol id="cover-pour" viewBox="0 0 120 80">
+        <rect width="120" height="80" rx="14" fill="#1c1f2e"/>
+        <rect x="28" y="20" width="18" height="42" rx="6" fill="#2e354d" stroke="#a6b3d6" stroke-width="2"/>
+        <rect x="30" y="39" width="14" height="21" rx="4" fill="#f08278"/>
+        <rect x="30" y="28" width="14" height="11" fill="#f6c667"/>
+        <rect x="74" y="20" width="18" height="42" rx="6" fill="#2e354d" stroke="#a6b3d6" stroke-width="2"/>
+        <rect x="76" y="42" width="14" height="18" rx="4" fill="#63c7b2"/>
+        <path d="M46 24q14-10 30 6" fill="none" stroke="#f6c667" stroke-width="4" stroke-linecap="round"/>
+      </symbol>
+      <symbol id="cover-sand" viewBox="0 0 120 80">
+        <rect width="120" height="80" rx="14" fill="#281f20"/>
+        <polygon points="22,52 44,24 88,24 98,52" fill="#e6b08c" stroke="#966549" stroke-width="2"/>
+        <polygon points="44,24 62,56 98,52" fill="#c98067" opacity=".82"/>
+        <rect x="52" y="13" width="6" height="46" rx="2" fill="#f3f5f8" transform="rotate(-18 55 36)"/>
+        <circle cx="88" cy="59" r="3" fill="#f5c9a4"/>
+        <circle cx="76" cy="61" r="2.5" fill="#e09a7e"/>
+      </symbol>
+      <symbol id="cover-papercut" viewBox="0 0 120 80">
+        <rect width="120" height="80" rx="14" fill="#2a1a1d"/>
+        <rect x="26" y="12" width="68" height="56" rx="8" fill="#f7f0e3"/>
+        <circle cx="60" cy="40" r="22" fill="#c73934"/>
+        <g fill="#f7f0e3">
+          <circle cx="60" cy="40" r="5"/>
+          <path d="M60 21l3 10-3 3-3-3Zm0 38-3-10 3-3 3 3Zm-19-19 10-3 3 3-3 3Zm38 0-10 3-3-3 3-3Z"/>
+        </g>
+      </symbol>
+      <symbol id="cover-pendulum" viewBox="0 0 120 80">
+        <rect width="120" height="80" rx="14" fill="#1d1a16"/>
+        <circle cx="60" cy="40" r="27" fill="#442e20" stroke="#c39555" stroke-width="3"/>
+        <ellipse cx="60" cy="40" rx="20" ry="9" fill="none" stroke="#f0dfc2" stroke-width="1.8" transform="rotate(30 60 40)"/>
+        <ellipse cx="60" cy="40" rx="20" ry="9" fill="none" stroke="#e8b85c" stroke-width="1.8" transform="rotate(-30 60 40)"/>
+        <circle cx="60" cy="40" r="4" fill="#d8a852"/>
+      </symbol>
+    </defs>
+  </svg>
+
+  <header class="topbar">
+    <div class="shell topbar-inner">
+      <div class="brand">
+        <img src="./icon.svg" alt="" width="28" height="28">
+        <span>掌心解压小游戏</span>
+      </div>
+      <button type="button" class="theme-btn" id="theme-toggle" aria-label="切换浅色模式">浅色</button>
+    </div>
+  </header>
+
+  <main class="shell">
+    <section class="hero" aria-labelledby="hero-title">
+      <h1 id="hero-title">装进口袋的 <em>8 款</em><br>纯离线解压合集</h1>
+      <p class="hero-sub">专为手机触控打包 · 无需登录 · 首次加载后断网可玩</p>
+      <div class="progress-card">
+        <div class="progress-head">
+          <span>已通关进度</span>
+          <strong id="total-progress">0 / 360 关</strong>
+        </div>
+        <progress id="total-meter" value="0" max="360" aria-label="总通关进度"></progress>
+        <p class="offline-status" id="offline-status">正在准备离线缓存…</p>
+      </div>
+    </section>
+
+    <nav class="filters" aria-label="筛选分类">
+      <button type="button" data-filter="all" aria-pressed="true">全部（8）</button>
+      <button type="button" data-filter="flagship" aria-pressed="false">百关旗舰（2）</button>
+      <button type="button" data-filter="newwave" aria-pressed="false">触感新赛道（6）</button>
+    </nav>
+
+    <section class="game-list" id="game-grid" aria-label="游戏列表"></section>
+
+    <details class="install-guide">
+      <summary>添加到手机桌面（全屏像 App 一样玩）</summary>
+      <div class="install-body">
+        <p><strong>iPhone（Safari）：</strong>打开本页 → 点击底部「分享」图标 → 选择「添加到主屏幕」。</p>
+        <p><strong>Android（Chrome / Edge）：</strong>打开本页 → 点击右上角菜单 → 选择「添加到主屏幕」或「安装应用」。</p>
+        <p class="tip">进入游戏后，右下角会有可拖动的「← 合集」悬浮按钮，轻点即可随时返回这里。</p>
+      </div>
+    </details>
+
+    <footer class="footer">
+      <p>8 款精选 · 共 360 关 + 3 套自由模式 · 本地独立存档</p>
+    </footer>
+  </main>
+
+  <template id="card-tpl">
+    <article class="game-card">
+      <a class="card-link">
+        <div class="card-cover">
+          <svg viewBox="0 0 120 80" aria-hidden="true" focusable="false"><use></use></svg>
+        </div>
+        <div class="card-body">
+          <div class="card-meta">
+            <span class="card-badge"></span>
+            <span class="card-free" hidden></span>
+          </div>
+          <h2 class="card-title"></h2>
+          <p class="card-desc"></p>
+          <div class="card-foot">
+            <div class="card-progress">
+              <span class="card-count"></span>
+              <progress></progress>
+            </div>
+            <span class="card-cta">开始</span>
+          </div>
+        </div>
+      </a>
+    </article>
+  </template>
+</body>
+</html>

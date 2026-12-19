@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#171618">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="styles.css">
+  <title>贴膜去气泡 · 膜光工坊</title>
+</head>
+<body>
+  <header class="topbar">
+    <div class="shell topbar-inner">
+      <a class="brand" href="#workbench" aria-label="膜光工坊，返回工作台"><span class="brand-mark" aria-hidden="true"></span><span>膜光工坊</span></a>
+      <div class="settings" aria-label="游戏设置">
+        <button class="quiet-button" id="sound" type="button" aria-pressed="true"><span class="audio-icon" aria-hidden="true"></span><span id="sound-text">音效开启</span></button>
+        <button class="quiet-button" id="motion" type="button" aria-pressed="false"><span class="motion-icon" aria-hidden="true"></span><span>弱动态</span></button>
+      </div>
+    </div>
+  </header>
+
+  <main class="shell" id="workbench">
+    <div class="intro">
+      <div>
+        <h1>贴膜去气泡<span aria-hidden="true">.</span></h1>
+        <p>把气泡轻轻推向边缘，让膜下的光一点点透出来。</p>
+      </div>
+      <button class="daily" id="daily" type="button">
+        <span class="daily-symbol" aria-hidden="true">✦</span>
+        <span><span class="daily-label">今日特选</span><strong id="daily-title"></strong></span>
+        <span class="daily-arrow" aria-hidden="true">↗</span>
+      </button>
+    </div>
+
+    <div class="work-grid">
+      <section class="stage" aria-label="贴膜操作台">
+        <canvas id="surface" tabindex="0" aria-label="膜面操作区" aria-describedby="stage-help keyboard-help">在膜面上按住并拖动刮板。也可以用方向键和空格操作。</canvas>
+        <div class="stage-top">
+          <div class="stage-object"><span class="stage-index" id="stage-index">01</span><div><h2 id="stage-title">暮光玻璃</h2><p id="stage-material">手机钢化膜</p></div></div>
+          <div class="stage-badge" id="stage-badge"><span aria-hidden="true"></span><span id="stage-status">贴合中</span></div>
+        </div>
+        <div class="stage-bottom" id="stage-help"><span class="pointer-icon" aria-hidden="true"></span><span id="stage-hint">按住膜面拖动，把气泡推向膜边</span></div>
+        <p class="sr-only" id="keyboard-help">用方向键定位刮板，按住空格并用方向键刮动，单独长按空格可压导气泡。</p>
+      </section>
+
+      <aside class="controls" aria-label="贴合数据与工具">
+        <section class="panel meter-panel" aria-labelledby="meter-title">
+          <div class="meter-heading"><h2 id="meter-title">膜面贴合度</h2><span class="meter-icon" aria-hidden="true">◌</span></div>
+          <div class="percent"><span id="percent">0</span><span>%</span></div>
+          <div class="track" id="progress" role="progressbar" aria-label="膜面贴合度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="progress-fill"></div></div>
+          <div class="readouts">
+            <div><span>已刮平</span><strong id="flat">0%</strong></div>
+            <div><span>气泡剩余</span><strong><span id="remaining">10</span><small> 枚</small></strong></div>
+          </div>
+        </section>
+
+        <section class="panel tools-panel" aria-labelledby="tool-title">
+          <div class="tool-heading"><h2 id="tool-title">贴膜工具</h2><span class="tools-heading-icon" aria-hidden="true">⌑</span></div>
+          <div class="tool-list">
+            <button class="tool-button" type="button" data-tool="blade" aria-pressed="true"><span class="tool-icon blade-icon" aria-hidden="true"></span><span><strong>软胶刮板</strong><small>大面积推赶</small></span><span class="tool-indicator" aria-hidden="true"></span></button>
+            <button class="tool-button" type="button" data-tool="fine" aria-pressed="false"><span class="tool-icon fine-icon" aria-hidden="true"></span><span><strong>精准挤泡</strong><small>边角细小气泡</small></span><span class="tool-indicator" aria-hidden="true"></span></button>
+            <button class="tool-button" type="button" data-tool="heat" aria-pressed="false"><span class="tool-icon heat-icon" aria-hidden="true">≋</span><span><strong>热风抚平</strong><small>长按抚平微泡</small></span><span class="tool-indicator" aria-hidden="true"></span></button>
+          </div>
+          <p class="tool-detail" id="tool-detail">按住刮板，往最近的膜边推。</p>
+        </section>
+
+        <div class="actions" id="work-actions">
+          <button class="action" id="reset" type="button"><span aria-hidden="true">↺</span> 重铺膜面</button>
+          <button class="action accent-action" id="save" type="button" hidden><span aria-hidden="true">↓</span> 保存作品</button>
+          <button class="action accent-action" id="next" type="button" hidden>下一件 <span aria-hidden="true">→</span></button>
+        </div>
+      </aside>
+    </div>
+    <p id="announcement" class="sr-only" role="status"></p>
+
+    <section class="gallery" aria-labelledby="gallery-title">
+      <div class="gallery-heading"><h2 id="gallery-title">作品图鉴</h2><span id="gallery-count">已完成 0 / 20</span></div>
+      <div class="gallery-grid" id="gallery-grid" aria-label="选择作品"></div>
+    </section>
+  </main>
+
+  <footer class="shell footer"><span>膜光工坊</span><a href="#workbench">返回工作台 <span aria-hidden="true">↑</span></a></footer>
+  <script src="levels.js"></script>
+  <script src="engine.js"></script>
+  <script src="audio.js"></script>
+  <script src="renderer.js"></script>
+  <script src="app.js"></script>
+  <script src="../../back-pill.js" defer></script>
+</body>
+</html>

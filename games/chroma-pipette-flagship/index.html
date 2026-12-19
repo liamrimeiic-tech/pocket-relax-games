@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f6f2e9">
+  <title>彩墨滴管 · 釉瓷虹吸百关旗舰版</title>
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="engine.js"></script>
+  <script defer src="levels.js"></script>
+  <script defer src="audio.js"></script>
+  <script defer src="renderer.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand"><span class="brand-mark" aria-hidden="true"><i></i></span><div><strong>彩墨滴管</strong><small>釉瓷虹吸百关旗舰版</small></div></div>
+      <label class="skin-picker" title="画室皮肤">
+        <i aria-hidden="true"></i>
+        <select id="skin" aria-label="画室皮肤">
+          <option value="paper">素白生宣</option>
+          <option value="celadon">天青汝窑</option>
+          <option value="ebony">黑金乌釉</option>
+        </select>
+      </label>
+      <nav class="top-actions" aria-label="收藏与设置">
+        <button id="daily" class="top-button"><span class="nav-icon" aria-hidden="true">☼</span><span>今日挑战</span><small id="daily-date"></small></button>
+        <button id="gallery" class="top-button"><span class="nav-icon" aria-hidden="true">▦</span><span>瓷艺藏品展厅</span><small id="collection-count">0 / 100</small></button>
+        <div class="settings">
+          <button id="sound" class="top-button setting" aria-pressed="true"><span class="nav-icon" aria-hidden="true">♪</span>音效<span class="switch" aria-hidden="true"></span></button>
+          <button id="motion" class="top-button setting" aria-pressed="false"><span class="nav-icon" aria-hidden="true">≈</span>弱动态<span class="switch" aria-hidden="true"></span></button>
+        </div>
+      </nav>
+    </div>
+  </header>
+
+  <main class="studio">
+    <section class="level-header" aria-labelledby="level-title">
+      <div>
+        <div class="level-path"><span id="chapter-label">第一章 · 蔚蓝海岸</span><span class="path-dot" aria-hidden="true"></span><span id="stage-label">画室初试</span></div>
+        <h1 id="level-title">海岸灯塔</h1>
+      </div>
+      <div class="level-nav" aria-label="关卡导航">
+        <button id="previous" class="icon-button" aria-label="上一关">‹</button>
+        <span id="level-number">第 01 关</span>
+        <button id="next" class="icon-button" aria-label="下一关">›</button>
+        <button id="return-story" class="text-button" hidden>返回主线</button>
+      </div>
+    </section>
+
+    <div class="workbench">
+      <section class="panel board-panel" aria-labelledby="board-title">
+        <div class="panel-heading">
+          <h2 id="board-title"><span class="heading-icon" aria-hidden="true">▦</span>虹吸画板</h2>
+          <div class="progress-copy"><span>净釉进度</span><strong id="progress-count">0 / 0</strong></div>
+        </div>
+        <progress id="board-progress" aria-label="净釉进度" value="0" max="1"></progress>
+        <div class="board-mat">
+          <div class="board-top"><span id="board-size"></span><button id="restart" class="text-button"><span aria-hidden="true">↻</span> 重来</button></div>
+          <canvas id="board" tabindex="0" aria-label="虹吸画板。选用吸清道具后，可以用方向键选格，回车确认。"></canvas>
+          <div class="board-under"><span><i class="tile-key"></i>净釉瓷底</span><span id="gold-key" hidden><b aria-hidden="true">✦</b> 金釉扩裂格</span></div>
+        </div>
+        <div id="legend" class="legend" aria-label="画板剩余颜色"></div>
+        <div class="rack">
+          <div class="panel-heading"><h2><span class="heading-icon" aria-hidden="true">♧</span>玻璃滴管槽</h2><span id="rack-count" class="subtle"></span></div>
+          <div id="slots" class="slots"></div>
+        </div>
+      </section>
+
+      <aside class="control-column" aria-label="游戏操作">
+        <section class="panel queue-panel" aria-labelledby="queue-title">
+          <div class="panel-heading"><h2 id="queue-title"><span class="heading-icon" aria-hidden="true">≡</span>滴管队列</h2><span id="queue-total" class="subtle"></span></div>
+          <div id="queues" class="queues"></div>
+          <button id="take" class="primary take-button" disabled><span id="take-label">选一张队首滴管</span><span aria-hidden="true">↗</span></button>
+          <p id="status" class="queue-hint" role="status"></p>
+        </section>
+
+        <section class="panel tools-panel" aria-labelledby="tools-title">
+          <div class="panel-heading"><h2 id="tools-title"><span class="heading-icon" aria-hidden="true">✚</span>急救道具</h2><span class="subtle">每局各一次</span></div>
+          <div class="tools">
+            <button class="tool" data-tool="super"><span class="tool-icon rose" aria-hidden="true">✦</span><strong>超级虹吸</strong><small>清一种外缘色</small><i></i></button>
+            <button class="tool" data-tool="targeted"><span class="tool-icon teal" aria-hidden="true">◎</span><strong>定向吸清</strong><small>指定外缘起点</small><i></i></button>
+            <button class="tool" data-tool="shuffle"><span class="tool-icon ochre" aria-hidden="true">⇄</span><strong>队列重排</strong><small>回收并重排</small><i></i></button>
+          </div>
+        </section>
+
+        <section class="practice" aria-label="自动演示控制">
+          <div class="practice-actions">
+            <button id="demo" class="demo-button" aria-pressed="false"><span id="demo-icon" aria-hidden="true">▶</span><span id="demo-label">自动演示</span></button>
+            <div class="speed" aria-label="虹吸演示速度"><button data-speed="1" aria-pressed="true">1x</button><button data-speed="2" aria-pressed="false">2x</button></div>
+          </div>
+          <button id="help" class="text-button help-button"><span aria-hidden="true">ⓘ</span> 玩法说明</button>
+        </section>
+      </aside>
+    </div>
+  </main>
+
+  <canvas id="effects" aria-hidden="true"></canvas>
+  <dialog id="modal" aria-labelledby="modal-title"><div class="modal-inner">
+    <div class="modal-heading"><h2 id="modal-title"></h2><button id="close-modal" class="icon-button" aria-label="关闭">×</button></div>
+    <div id="modal-body"></div>
+  </div></dialog>
+  <noscript>请启用 JavaScript，再打开画室。</noscript>
+  <script src="../../back-pill.js" defer></script>
+</body>
+</html>

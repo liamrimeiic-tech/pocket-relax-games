@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#171a16">
+  <title>沙摆绘纹</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="levels.js" defer></script>
+  <script src="engine.js" defer></script>
+  <script src="audio.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header class="masthead">
+    <div class="shell masthead-inner">
+      <a class="brand" href="#workbench">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <span>谐振工房</span>
+      </a>
+      <div class="preferences">
+        <button id="sound" class="quiet" type="button" aria-pressed="false"><span class="sound-mark" aria-hidden="true">◖</span><span id="sound-label">静音</span></button>
+        <button id="motion" class="quiet" type="button" aria-pressed="false"><span class="motion-mark" aria-hidden="true">≈</span>减弱动效</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="shell">
+    <section class="intro" aria-labelledby="title">
+      <div>
+        <h1 id="title">沙摆绘纹</h1>
+        <p>调好双悬索，松开铜漏斗，在细砂里看见谐振。</p>
+      </div>
+      <a class="album-link" href="#album">
+        <span>沙画册</span>
+        <strong><span id="completion-count">0</span><span class="album-total"> / 20</span></strong>
+        <span class="album-arrow" aria-hidden="true">↘</span>
+      </a>
+    </section>
+
+    <section id="workbench" class="workbench" aria-label="沙摆工作台">
+      <div class="tray-panel">
+        <div class="tray-heading">
+          <div>
+            <p id="plate-index" class="eyebrow">第 01 盘 · 月相</p>
+            <h2 id="plate-title">椭圆单环</h2>
+          </div>
+          <button id="guide" class="quiet guide-button" type="button" aria-pressed="true"><span aria-hidden="true"></span>参考虚线</button>
+        </div>
+        <div class="stage">
+          <canvas id="sand-tray" width="720" height="560" aria-label="黄铜漏斗与木沙盘" aria-describedby="stage-hint">请使用「按推荐起摆」操控沙摆。</canvas>
+        </div>
+        <div class="tray-footer">
+          <div class="score-row">
+            <span id="score-label">轨迹贴合度</span>
+            <strong id="score-value">0%</strong>
+          </div>
+          <div id="score" class="meter" role="progressbar" aria-labelledby="score-label" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span></span></div>
+          <p id="stage-hint" role="status">选色填砂，把铜漏斗拉到金圈再松手。</p>
+        </div>
+      </div>
+
+      <aside class="console" aria-label="调谐与绘沙">
+        <div class="phase-strip" aria-label="绘沙步骤">
+          <span id="phase-tune" aria-current="step"><i aria-hidden="true"></i>调谐</span>
+          <span id="phase-swing"><i aria-hidden="true"></i>起摆</span>
+          <span id="phase-frame"><i aria-hidden="true"></i>定格</span>
+        </div>
+        <section class="control-section">
+          <div class="section-heading">
+            <h2>双悬索</h2>
+            <button id="recommended" class="text-button" type="button">对齐推荐参数</button>
+          </div>
+          <label class="field" for="fork">
+            <span>分叉高度 <small id="ratio"></small></span>
+            <output id="fork-value" for="fork">100%</output>
+          </label>
+          <input id="fork" type="range" min="25" max="100" step="0.1" value="100">
+          <div class="range-labels" aria-hidden="true"><span>低</span><span>高</span></div>
+
+          <label class="field aperture-field" for="aperture">
+            <span>沙漏口径</span><output id="aperture-value" for="aperture">2.7 毫米</output>
+          </label>
+          <input id="aperture" type="range" min="1" max="5" step="0.1" value="2.7">
+          <div class="range-labels" aria-hidden="true"><span>细</span><span>宽</span></div>
+
+          <label class="switch-row">
+            <span>微阻尼</span>
+            <input id="damping" class="switch" type="checkbox">
+          </label>
+        </section>
+
+        <section class="control-section minerals">
+          <div class="section-heading">
+            <h2>矿砂</h2><span id="color-name">原白石英砂</span>
+          </div>
+          <div id="colors" class="swatches" role="group" aria-label="矿砂颜色"></div>
+          <div class="fill-row">
+            <button id="fill" class="secondary fill-button" type="button"><span aria-hidden="true">＋</span> 填入矿砂</button>
+            <div class="sand-supply">
+              <div><span id="supply-label">漏斗余砂</span><strong id="sand-value">0%</strong></div>
+              <div id="sand-meter" class="meter" role="progressbar" aria-labelledby="supply-label" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span></span></div>
+            </div>
+          </div>
+        </section>
+
+        <div class="actions">
+          <button id="launch" class="secondary launch-button" type="button"><span aria-hidden="true">▷</span> 按推荐起摆</button>
+          <div class="action-row">
+            <button id="rake" class="secondary" type="button"><span aria-hidden="true">↺</span> 耙平重来</button>
+            <button id="frame" class="primary" type="button" disabled><span aria-hidden="true">◇</span> 止沙定格</button>
+          </div>
+        </div>
+      </aside>
+    </section>
+
+    <section id="album" class="album" aria-labelledby="album-title">
+      <div class="album-heading">
+        <div>
+          <h2 id="album-title">沙画册</h2>
+          <p>选一盘谐振图谱，或在自由沙盘里试出自己的纹样。</p>
+        </div>
+        <button id="free" class="secondary" type="button" aria-pressed="false"><span aria-hidden="true">∞</span> 自由沙盘</button>
+      </div>
+      <div id="plates" class="plate-grid"></div>
+    </section>
+  </main>
+  <script src="../../back-pill.js" defer></script>
+</body>
+</html>

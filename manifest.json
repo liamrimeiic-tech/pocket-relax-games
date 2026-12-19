@@ -1,0 +1,26 @@
+{
+  "name": "掌心解压小游戏",
+  "short_name": "掌心解压",
+  "description": "8 款纯离线高触感解压小游戏精选合集，支持手机全屏畅玩与进度自动保存。",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#15161c",
+  "theme_color": "#15161c",
+  "lang": "zh-CN",
+  "icons": [
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

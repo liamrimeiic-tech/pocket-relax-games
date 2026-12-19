@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#eee0c5">
+  <title>非遗剪纸窗花</title>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="levels.js"></script>
+  <script defer src="engine.js"></script>
+  <script defer src="audio.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <div class="page">
+    <header class="masthead">
+      <div class="brand">
+        <div class="seal" aria-hidden="true">剪</div>
+        <div>
+          <h1>非遗剪纸窗花</h1>
+          <p>折一张红纸，剪一幅年景</p>
+        </div>
+      </div>
+      <div class="settings" aria-label="游戏设置">
+        <button id="sound" type="button" aria-pressed="false">静音</button>
+        <button id="motion" type="button" aria-pressed="false">减弱动效</button>
+      </div>
+    </header>
+
+    <main class="layout">
+      <section class="workshop" aria-labelledby="pattern-title">
+        <div class="bench-heading">
+          <div>
+            <p class="subtitle" id="pattern-index">委托 01 / 20</p>
+            <h2 id="pattern-title">四折方胜</h2>
+          </div>
+          <ol class="steps" aria-label="制作工序">
+            <li id="step-fold" aria-current="step">折纸</li>
+            <li id="step-cut">剪纹</li>
+            <li id="step-unfold">贴窗</li>
+          </ol>
+        </div>
+
+        <div class="stage" id="stage">
+          <canvas id="bench" tabindex="0" aria-label="剪纸工作台" aria-describedby="hint">你的浏览器需要支持画布才能运行这款剪纸游戏。</canvas>
+          <span class="stage-label" id="stage-label" aria-hidden="true">朱红撒金宣</span>
+          <span class="stage-counter" id="stage-counter" aria-hidden="true"></span>
+        </div>
+
+        <div class="bench-tools">
+          <div class="instruction">
+            <strong id="status" aria-live="polite"></strong>
+            <p id="hint"></p>
+            <div class="fold-picker" id="fold-picker" hidden aria-label="自由剪纸折数"></div>
+          </div>
+          <div class="actions">
+            <button type="button" class="secondary" id="restart" hidden>重来</button>
+            <button type="button" class="secondary" id="undo" hidden>撤销</button>
+            <button type="button" class="secondary" id="guided-cut" hidden>剪下一处</button>
+            <button type="button" class="primary" id="advance">沿线折纸</button>
+          </div>
+        </div>
+      </section>
+
+      <aside class="catalogue" aria-labelledby="catalogue-title">
+        <div class="catalogue-heading">
+          <h2 id="catalogue-title">窗花图录</h2>
+          <span id="collection">0 / 20 入册</span>
+        </div>
+        <figure class="specimen">
+          <canvas id="specimen" width="300" height="192" aria-hidden="true"></canvas>
+          <figcaption>
+            <strong id="specimen-folds"></strong>
+            <p id="pattern-note"></p>
+          </figcaption>
+        </figure>
+        <div id="level-list" class="level-list" aria-label="选择窗花委托"></div>
+        <button type="button" id="free" class="free-button" aria-pressed="false">
+          <span>自由剪纸</span><span aria-hidden="true">✦</span>
+        </button>
+      </aside>
+    </main>
+  </div>
+  <script src="../../back-pill.js" defer></script>
+</body>
+</html>

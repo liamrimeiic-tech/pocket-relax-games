@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f5f2e9">
+  <title>素手陶轮 · 旋泥上釉</title>
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="engine.js"></script>
+  <script defer src="levels.js"></script>
+  <script defer src="audio.js"></script>
+  <script defer src="renderer.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <header class="masthead">
+    <div class="wrap masthead-inner">
+      <div class="wordmark"><span class="seal" aria-hidden="true">陶</span><span>素手陶轮</span></div>
+      <nav class="tabs" aria-label="陶房导航">
+        <button id="commission-tab" type="button" aria-current="page">器型委托</button>
+        <button id="free-tab" type="button">自由拉坯</button>
+        <button id="shelf-tab" type="button">博古架</button>
+      </nav>
+      <div class="preferences" aria-label="偏好设置">
+        <button class="pref" id="sound" type="button" aria-pressed="false" aria-label="音效"><span class="sound-icon" aria-hidden="true"></span><span>音效</span></button>
+        <button class="pref" id="motion" type="button" aria-pressed="false" aria-label="弱动态"><span class="motion-icon" aria-hidden="true">≈</span><span>弱动态</span></button>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <div id="workshop">
+      <section class="intro" aria-labelledby="main-title">
+        <div>
+          <p class="eyebrow"><span></span> 手 作 陶 房</p>
+          <h1 id="main-title">旋泥上釉</h1>
+          <p id="intro-text" class="lede">循着古瓷的轮廓，把一捧湿泥慢慢拉成器。</p>
+        </div>
+        <button id="open-catalog" type="button" class="outline catalog-button"><span class="catalog-icon" aria-hidden="true"></span> 器型图谱 <span class="muted catalog-total">20 式</span><span class="arrow" aria-hidden="true">↗</span></button>
+      </section>
+
+      <div class="workspace">
+        <section class="stage" aria-label="陶轮工作台">
+          <canvas id="wheel" tabindex="0" aria-label="陶坯。上和下选择高度，左键向内收，右键向外推。" aria-describedby="stage-instructions">陶坯工作台</canvas>
+          <div class="stage-top">
+            <span class="stage-title"><span class="stage-icon" aria-hidden="true"></span> 陶轮工作台</span>
+            <span id="stage-status" class="stage-status"><span aria-hidden="true"></span>陶轮运转中</span>
+          </div>
+          <div class="stage-bottom">
+            <span id="stage-instructions" class="stage-hint">向内拖收腰<span class="hint-dot" aria-hidden="true">·</span>向外拖鼓腹</span>
+            <button class="guide-toggle" id="guide" type="button" aria-pressed="true"><span aria-hidden="true"></span>目标轮廓</button>
+          </div>
+        </section>
+
+        <aside class="panel" aria-label="制作进度与操作">
+          <ol class="steps" aria-label="制作阶段">
+            <li id="step-shape" aria-current="step"><span>1</span> 旋泥定型</li>
+            <li class="step-line" aria-hidden="true"></li>
+            <li id="step-glaze"><span>2</span> 淋釉入窑</li>
+          </ol>
+          <div id="shape-panel">
+            <div class="piece-intro">
+              <div><p class="index-label" id="level-index">委托 01 / 20</p><h2 id="level-title">梅瓶</h2><p class="description" id="level-description"></p></div>
+              <canvas class="piece-preview" id="piece-preview" width="174" height="176" aria-hidden="true"></canvas>
+            </div>
+            <div id="similarity-section" class="similarity">
+              <div class="metric"><label for="similarity-bar">器型相似度</label><span id="score">0<small>%</small></span></div>
+              <progress id="similarity-bar" max="100" value="0"></progress>
+              <p id="threshold" class="muted"></p>
+            </div>
+            <p id="tip" class="tip"></p>
+            <button id="stop" class="primary wide" type="button">停轮定型 <span aria-hidden="true">→</span></button>
+            <button id="reset" class="plain reset wide" type="button"><span aria-hidden="true">↺</span> 重新取泥</button>
+          </div>
+
+          <div id="glaze-panel" hidden>
+            <p class="index-label">停轮之后</p>
+            <h2>为器物选釉</h2>
+            <p class="description">釉色入窑后才会显现。选好一色，沿口沿淋下去。</p>
+            <div id="glaze-options" class="glaze-options" role="group" aria-label="传世名釉"></div>
+            <p id="glaze-note" class="muted glaze-note"></p>
+            <div class="glaze-actions"><button id="pour" class="outline" type="button">淋釉</button><button id="fire" class="primary" type="button">入窑烧制 <span aria-hidden="true">→</span></button></div>
+          </div>
+
+          <div id="fired-panel" hidden>
+            <p class="index-label">出 窑</p>
+            <h2 id="fired-name"></h2>
+            <p id="fired-note" class="description"></p>
+            <div class="fired-actions">
+              <button class="primary wide" id="save-png" type="button">保存 PNG 留影 <span aria-hidden="true">↓</span></button>
+              <button class="outline wide" id="fired-shelf" type="button">去博古架看看 <span aria-hidden="true">→</span></button>
+              <div class="fired-followup">
+                <button class="plain" id="replay" type="button">再做一件</button>
+                <button class="plain" id="next" type="button"></button>
+              </div>
+            </div>
+          </div>
+        </aside>
+      </div>
+      <div class="workshop-foot"><span>键盘 ↑↓ 选高度，←→ 收窄或推宽</span><button id="open-help" class="plain help-button" type="button"><span aria-hidden="true">?</span> 操作说明</button></div>
+    </div>
+
+    <section class="shelf" id="shelf" hidden aria-labelledby="shelf-title">
+      <div class="intro shelf-intro">
+        <div><p class="eyebrow"><span></span> 出 窑 小 藏</p><h1 id="shelf-title" tabindex="-1">传世陶艺博古架</h1><p class="lede" id="shelf-description"></p></div>
+        <button class="outline" id="back-to-wheel" type="button">返回陶轮 <span aria-hidden="true">→</span></button>
+      </div>
+      <div class="shelf-grid" id="shelf-grid"></div>
+    </section>
+    <p id="notice" class="notice" hidden></p>
+    <div id="announcement" class="sr-only" role="status"></div>
+  </main>
+
+  <dialog id="catalog" aria-labelledby="catalog-title">
+    <div class="dialog-header"><div><p class="eyebrow">二 十 式 器 物</p><h2 id="catalog-title">器型图谱</h2></div><form method="dialog"><button class="close" aria-label="关闭器型图谱">×</button></form></div>
+    <div id="catalog-grid" class="catalog-grid"></div>
+  </dialog>
+
+  <dialog id="help" aria-labelledby="help-title">
+    <div class="dialog-header"><h2 id="help-title">怎样拉坯</h2><form method="dialog"><button class="close" aria-label="关闭操作说明">×</button></form></div>
+    <div class="help-content">
+      <p>按住陶坯任意一侧，往中心拖会收窄，往外拖会变宽。换个高度继续，虚线是委托器型的轮廓。</p>
+      <p>也可以用键盘。聚焦陶轮后，用 ↑ ↓ 选高度，用 ← 收窄、→ 推宽。</p>
+      <p>相似度达到要求即可停轮。选釉、淋釉、入窑，作品就会收入博古架。自由拉坯随时可以停轮。</p>
+    </div>
+  </dialog>
+  <script src="../../back-pill.js" defer></script>
+</body>
+</html>

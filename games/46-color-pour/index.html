@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f7f6ee">
+  <title>瓶子倒颜色</title>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="levels.js"></script>
+  <script defer src="engine.js"></script>
+  <script defer src="audio.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-bar">
+      <div class="brand"><span class="brand-bottle" aria-hidden="true"></span><h1>瓶子倒颜色</h1></div>
+      <nav class="top-actions" aria-label="游戏菜单">
+        <button class="quiet-button" id="open-levels" type="button"><span class="grid-icon" aria-hidden="true"></span>选关</button>
+        <button class="quiet-button" id="open-settings" type="button"><span class="settings-icon" aria-hidden="true">⚙</span>设置</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="game">
+    <section class="level-heading" aria-labelledby="level-heading">
+      <div>
+        <div class="phase" id="phase"></div>
+        <h2 id="level-heading">第 <span id="level-number">01</span> 关</h2>
+      </div>
+      <div class="stats" aria-label="本关进度">
+        <div class="stat"><span>步数</span><strong id="move-count">0</strong></div>
+        <div class="stat"><span>已封瓶</span><strong id="seal-count">0 / 3</strong></div>
+      </div>
+    </section>
+
+    <section class="workbench" aria-label="分色工作台">
+      <div class="workbench-bar">
+        <div class="campaign">
+          <span>全程进度</span>
+          <progress id="campaign-progress" max="60" value="0" aria-label="全程进度"></progress>
+          <strong id="campaign-count">0 / 60</strong>
+        </div>
+        <span id="fog-label" class="fog-label" hidden>◈ 蒙雾液层</span>
+      </div>
+      <div class="stage" id="stage">
+        <canvas id="board" aria-hidden="true"></canvas>
+        <div id="bottle-controls" class="bottle-controls" role="group" aria-label="玻璃瓶"></div>
+      </div>
+      <p class="status" id="status" role="status" aria-live="polite">先选一个瓶子，再选要倒入的瓶子。</p>
+    </section>
+
+    <div class="game-actions" role="group" aria-label="本关操作">
+      <button class="action-button" id="undo" type="button"><span aria-hidden="true">↶</span>撤销</button>
+      <button class="action-button" id="restart" type="button"><span aria-hidden="true">↻</span>重开</button>
+      <button class="action-button rescue" id="rescue" type="button"><span aria-hidden="true">＋1</span><span id="rescue-label">临时空瓶</span></button>
+    </div>
+  </main>
+
+  <dialog id="levels-dialog" aria-labelledby="levels-title">
+    <div class="dialog-heading">
+      <div><h2 id="levels-title">选择关卡</h2><p id="levels-progress"></p></div>
+      <button class="close-button" data-close type="button" aria-label="关闭选关">×</button>
+    </div>
+    <div id="level-list" class="level-list"></div>
+  </dialog>
+
+  <dialog id="settings-dialog" aria-labelledby="settings-title">
+    <div class="dialog-heading">
+      <h2 id="settings-title">设置</h2>
+      <button class="close-button" data-close type="button" aria-label="关闭设置">×</button>
+    </div>
+    <label class="setting-row">
+      <span><strong>色觉纹样</strong><small>在每种颜色上叠加专属纹样</small></span>
+      <input id="pattern-setting" type="checkbox" role="switch">
+    </label>
+    <label class="setting-row">
+      <span><strong>静音</strong><small>关闭游戏音效</small></span>
+      <input id="mute-setting" type="checkbox" role="switch">
+    </label>
+    <label class="setting-row">
+      <span><strong>减弱动效</strong><small id="motion-note">缩短倒水过渡，关闭粒子与闪烁</small></span>
+      <input id="motion-setting" type="checkbox" role="switch">
+    </label>
+  </dialog>
+
+  <dialog id="win-dialog" class="win-dialog" aria-labelledby="win-title">
+    <div class="dialog-heading">
+      <div><h2 id="win-title">分色完成</h2><p id="win-summary"></p></div>
+      <button class="close-button" data-close type="button" aria-label="关闭通关提示">×</button>
+    </div>
+    <div class="win-actions">
+      <button class="action-button" id="replay" type="button">再玩本关</button>
+      <button class="action-button primary" id="advance" type="button">下一关 <span aria-hidden="true">→</span></button>
+    </div>
+  </dialog>
+  <script src="../../back-pill.js" defer></script>
+</body>
+</html>

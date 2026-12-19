@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f3f0e6">
+  <title>彩漆铲卷 · 商业化百关旗舰版</title>
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="engine.js"></script>
+  <script defer src="levels.js"></script>
+  <script defer src="audio.js"></script>
+  <script defer src="renderer.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <header class="masthead">
+    <div class="mast-inner">
+      <a class="brand" href="#" aria-label="彩漆铲卷，返回画室">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <span>彩漆铲卷<small>百关旗舰版</small></span>
+      </a>
+      <nav class="top-nav" aria-label="主导航">
+        <button id="studio-nav" class="nav-button current" type="button">画室</button>
+        <button id="gallery-nav" class="nav-button" type="button"><span aria-hidden="true">▧</span> 像素画廊</button>
+      </nav>
+      <div class="mast-settings">
+        <label class="theme-picker">
+          <span id="theme-swatch" aria-hidden="true"></span>
+          <select id="theme" aria-label="工作台皮肤">
+            <option value="wood">原木画室</option>
+            <option value="sakura">夜樱深紫</option>
+            <option value="mint">薄荷瓷坊</option>
+          </select>
+        </label>
+        <button id="sound" class="quiet sound" type="button" aria-pressed="true"><span aria-hidden="true">♫</span> <span id="sound-text">音效开</span></button>
+      </div>
+    </div>
+  </header>
+
+  <main id="studio" class="studio">
+    <aside class="chapters" aria-label="关卡选择">
+      <button id="daily" class="daily" type="button">
+        <span class="daily-sun" aria-hidden="true">✺</span>
+        <span><strong>今日挑战</strong><small id="daily-date"></small></span>
+        <span class="daily-arrow" aria-hidden="true">↗</span>
+      </button>
+      <section class="chapter-panel">
+        <div class="section-label"><h2>章节目录</h2><span class="chapter-counts"><span id="collection-count">0 / 100</span><span id="star-count">★ 0 / 300</span></span></div>
+        <div id="chapter-list"></div>
+        <div id="level-picker" class="level-picker" aria-label="当前章节关卡"></div>
+      </section>
+    </aside>
+
+    <section class="workbench" aria-label="彩漆工作台">
+      <div class="level-heading">
+        <div>
+          <p class="level-kicker"><span id="level-tag"></span><span id="chapter-title"></span></p>
+          <h1 id="level-title"></h1>
+        </div>
+        <button id="restart" class="quiet restart" type="button"><span aria-hidden="true">↻</span> 重开</button>
+      </div>
+      <div id="board-shell" class="board-shell">
+        <div class="board-head">
+          <span class="board-caption"><i aria-hidden="true"></i> 漆面画板</span>
+          <span class="frenzy-label" aria-hidden="true">连刮狂热</span>
+          <span id="board-size"></span>
+        </div>
+        <div class="board-wrap">
+          <canvas id="board" width="640" height="640" tabindex="0" aria-label="彩漆画板。用方向键移动刀线，回车试刮。"></canvas>
+          <div id="board-overlay" class="board-overlay" hidden>
+            <div class="complete-card">
+              <span class="complete-icon" aria-hidden="true">✦</span>
+              <h2 id="complete-title"></h2>
+              <div id="complete-rating" class="complete-rating" hidden><span id="complete-stars" class="rating-stars" aria-hidden="true"></span><small id="complete-rating-detail"></small></div>
+              <p id="complete-caption"></p>
+              <button id="continue" class="primary" type="button"></button>
+            </div>
+          </div>
+        </div>
+        <div class="board-footer">
+          <div class="progress-track" aria-hidden="true"><span id="progress-fill"></span></div>
+          <span id="progress-text"></span>
+        </div>
+      </div>
+
+      <section class="tray" aria-labelledby="tray-label">
+        <div class="section-label"><h2 id="tray-label">工作槽</h2><span id="slot-count"></span></div>
+        <div id="slots" class="slots"></div>
+      </section>
+
+      <section class="queue-panel" aria-labelledby="queue-label">
+        <div class="section-label"><h2 id="queue-label">待选工具</h2><button id="queue-count" class="queue-toggle" type="button" aria-expanded="false"></button></div>
+        <div id="queues" class="queues"></div>
+      </section>
+    </section>
+
+    <aside class="controls" aria-label="刮刀与道具">
+      <section class="control-panel cutter-panel" aria-labelledby="cutter-label">
+        <div class="section-label"><h2 id="cutter-label">刮刀控制</h2></div>
+        <div class="direction-picker" role="group" aria-label="入槽前选择刮刀方向">
+          <button id="dir-h" type="button" aria-pressed="true"><span aria-hidden="true">↔</span> 横刮</button>
+          <button id="dir-v" type="button" aria-pressed="false"><span aria-hidden="true">↕</span> 竖刮</button>
+        </div>
+        <p id="instruction" class="instruction"></p>
+        <button id="action" class="primary board-action" type="button"></button>
+      </section>
+      <section class="control-panel tools-panel" aria-labelledby="tools-label">
+        <div class="section-label"><h2 id="tools-label">急救工具</h2><span>每局各一次</span></div>
+        <button id="suction" class="aid" type="button">
+          <span class="aid-icon suction-icon" aria-hidden="true">◎</span>
+          <span><strong>定向吸清</strong><small>吸走工作槽对应色的漆</small></span>
+          <span class="aid-status"></span>
+        </button>
+        <button id="reorder" class="aid" type="button">
+          <span class="aid-icon reorder-icon" aria-hidden="true">⇄</span>
+          <span><strong>队列重排</strong><small>把最后一张工具移到前面</small></span>
+          <span class="aid-status"></span>
+        </button>
+        <button id="hammer" class="aid" type="button">
+          <span class="aid-icon hammer-icon" aria-hidden="true">✳</span>
+          <span><strong>融冰锤</strong><small>敲碎画板上所有冰霜</small></span>
+          <span class="aid-status"></span>
+        </button>
+      </section>
+      <section class="control-panel demo-panel" aria-label="自动演示">
+        <button id="demo" class="demo-button" type="button" aria-pressed="false">▶ 自动演示</button>
+        <div class="speed-picker" role="group" aria-label="动画速度">
+          <button id="speed-1" type="button" aria-pressed="true">1x</button>
+          <button id="speed-2" type="button" aria-pressed="false">2x</button>
+        </div>
+      </section>
+      <div class="work-note">
+        <span class="work-note-icon" id="note-icon" aria-hidden="true">✦</span>
+        <p id="chapter-note"></p>
+      </div>
+    </aside>
+  </main>
+
+  <main id="gallery" class="gallery" hidden>
+    <div class="gallery-heading">
+      <div><p class="level-kicker">画室藏品</p><h1>像素画廊收藏展厅</h1><p id="gallery-summary"></p></div>
+      <button id="gallery-back" class="quiet" type="button">← 返回画室</button>
+    </div>
+    <div id="gallery-chapters" class="gallery-chapters" aria-label="画廊章节"></div>
+    <div id="gallery-paintings" class="gallery-paintings"></div>
+  </main>
+
+  <dialog id="reward-dialog">
+    <form method="dialog">
+      <span class="complete-icon" aria-hidden="true">✦</span>
+      <h2>解锁第 5 个工作槽</h2>
+      <p>模拟激励，解锁效果持续到本局结束。</p>
+      <div class="dialog-actions">
+        <button class="quiet" value="cancel">取消</button>
+        <button class="primary" value="unlock">模拟观看并解锁</button>
+      </div>
+    </form>
+  </dialog>
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+  <script src="../../back-pill.js" defer></script>
+</body>
+</html>
