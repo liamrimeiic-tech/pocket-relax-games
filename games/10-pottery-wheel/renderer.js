@@ -5,6 +5,7 @@
   'use strict';
 
   const clay = ['#63372d', '#a55c43', '#e2a580', '#ba7656', '#6d412f'];
+  const trimmed = ['#82513e', '#b57854', '#e9b990', '#c58a64', '#774b39'];
   const wet = ['#75493a', '#9a6950', '#cea182', '#a9795e', '#614636'];
   const glazeById = Object.fromEntries(catalog.glazes.map(glaze => [glaze.id, glaze]));
   const grain = (seed) => {
@@ -21,7 +22,7 @@
 
   function geometry(w, h, proportion) {
     const height = Math.min(h * 0.53, w * 0.66) * proportion;
-    return { x: w * 0.5, base: h * 0.754, height, scale: Math.min(w * 0.295, h * 0.295) };
+    return { x: w * 0.5, base: h * 0.732, height, scale: Math.min(w * 0.295, h * 0.295) };
   }
 
   function radiusAt(profile, height) {
@@ -125,11 +126,33 @@
     ctx.stroke();
   }
 
+  // 反光随器壁的宽窄收放，瓶颈、肩部和鼓腹都能接住同一束侧光。
+  function reflection(ctx, profile, g, center, width, color, intensity, clock) {
+    const { x, base, height, scale } = g;
+    const light = ctx.createLinearGradient(0, base - height, 0, base);
+    for (const [stop, alpha] of [[0, 0.06], [0.13, 0.62], [0.31, 1], [0.48, 0.28], [0.67, 0.54], [1, 0]]) {
+      light.addColorStop(stop, 'rgba(' + color + ',' + alpha * intensity + ')');
+    }
+    ctx.beginPath();
+    for (const side of [-1, 1]) {
+      for (let i = 0; i <= 54; i++) {
+        const t = side < 0 ? i / 54 : 1 - i / 54;
+        const r = radiusAt(profile, t) * scale;
+        const shift = Math.sin(clock * 2.4 + t * 5) * 0.034;
+        const u = center + shift + width * side * (0.72 + 0.28 * Math.sin(t * 13));
+        ctx.lineTo(x + r * u, base - height * t);
+      }
+    }
+    ctx.closePath();
+    ctx.fillStyle = light;
+    ctx.fill();
+  }
+
   function vessel(ctx, profile, g, options = {}) {
     const { x, base, height, scale } = g;
-    const { clock = 0, fired, poured, glazeId, level } = options;
+    const { clock = 0, fired, poured, glazeId, level, stopped } = options;
     const glaze = glazeById[glazeId];
-    const colors = fired ? glaze.colors : poured ? [wet[0], glaze.colors[3], wet[2], glaze.colors[3], wet[4]] : clay;
+    const colors = fired ? glaze.colors : poured ? [wet[0], glaze.colors[3], wet[2], glaze.colors[3], wet[4]] : stopped ? trimmed : clay;
     const rim = profile.at(-1) * scale;
     const top = base - height;
     if (fired) appendages(ctx, profile, g, level, colors);
@@ -142,6 +165,7 @@
     const bands = Math.max(23, Math.ceil(height / 2.6));
     const bandHeight = height / bands;
     const drift = Math.sin(clock * 1.85) * 0.025;
+    let lastRadius = profile[0] * scale;
     for (let i = -3; i <= bands + 4; i++) {
       const t = i / bands;
       const r = radiusAt(profile, t) * scale;
@@ -151,9 +175,18 @@
       grad.addColorStop(0.13, colors[1]);
       grad.addColorStop(0.36 + drift, colors[2]);
       grad.addColorStop(0.67, colors[3]);
-      grad.addColorStop(1, colors[4]);
+      grad.addColorStop(0.93, colors[4]);
+      grad.addColorStop(1, colors[1]);
       ctx.fillStyle = grad;
       ctx.fillRect(x - scale * 1.02, y, scale * 2.04, bandHeight + 0.6);
+      const slope = (lastRadius - r) / bandHeight;
+      lastRadius = r;
+      if (Math.abs(slope) > 0.02) {
+        ctx.fillStyle = slope > 0 ? 'rgba(255,239,198,.19)' : 'rgba(39,15,10,.2)';
+        ctx.globalAlpha = Math.min(1, Math.abs(slope) * 0.75);
+        ctx.fillRect(x - scale, y, scale * 2, bandHeight);
+        ctx.globalAlpha = 1;
+      }
     }
 
     const shade = ctx.createLinearGradient(x, top, x, base + 10);
@@ -169,9 +202,24 @@
       const t = (n + 0.6) / lineCount;
       const y = base - height * t + Math.sin(n * 0.58 + clock * 2) * 0.55;
       const r = scale * radiusAt(profile, t);
-      const intensity = (fired ? 0.055 : 0.15) * (0.4 + grain(n) * 0.6);
+      const intensity = (fired ? 0.045 : poured ? 0.075 : stopped ? 0.11 : 0.19) * (0.4 + grain(n) * 0.6);
       arcStripe(ctx, x, y, r + 2, r * 0.105, `rgba(61,35,26,${intensity})`, n % 5 === 0 ? 1.3 : 0.75);
       if (!fired || n % 3 === 0) arcStripe(ctx, x, y + 1, r + 2, r * 0.105, `rgba(255,226,189,${intensity})`, 0.65);
+      if (!stopped && !poured && !fired && n % 3 !== 0) {
+        const phase = clock * 2.6 + n * 0.22 + grain(n) * 0.65;
+        const u = Math.sin(phase);
+        const shine = Math.cos(phase);
+        if (shine > 0) {
+          const length = r * shine * (0.08 + grain(n) * 0.16);
+          const py = y + 1 + r * 0.105 * (1 - u * u);
+          ctx.beginPath();
+          ctx.moveTo(x + u * r - length, py + length * u * 0.21);
+          ctx.lineTo(x + u * r + length, py - length * u * 0.21);
+          ctx.strokeStyle = 'rgba(255,241,205,' + shine * 0.46 + ')';
+          ctx.lineWidth = 0.9;
+          ctx.stroke();
+        }
+      }
     }
 
     const specks = Math.ceil(height * scale / 240);
@@ -190,18 +238,19 @@
       crackles(ctx, g, Math.max(10, scale * 0.12), 630, 'rgba(171,121,50,.29)', Math.max(0.35, scale * 0.0027));
     }
 
-    if (fired || poured) {
-      const spec = ctx.createLinearGradient(x - scale * 0.78, 0, x + scale * 0.38, 0);
-      spec.addColorStop(0, 'rgba(255,246,215,0)');
-      spec.addColorStop(0.31, 'rgba(255,246,215,0)');
-      spec.addColorStop(0.39, `rgba(255,248,226,${fired ? 0.44 : 0.22})`);
-      spec.addColorStop(0.45, 'rgba(255,246,215,.13)');
-      spec.addColorStop(0.62, 'rgba(255,246,215,0)');
-      spec.addColorStop(1, 'rgba(255,246,215,0)');
-      ctx.fillStyle = spec;
-      ctx.beginPath();
-      ctx.ellipse(x - scale * 0.16, top + height * 0.37, scale * 0.65, height * 0.31, -0.18, 0, Math.PI * 2);
-      ctx.fill();
+    const gloss = fired ? 1 : poured ? 0.72 : stopped ? 0.14 : 0.48;
+    reflection(ctx, profile, g, -0.37, 0.14, '255,243,210', gloss * 0.29, clock);
+    reflection(ctx, profile, g, -0.45, 0.032, '255,254,235', gloss * 0.64, clock);
+    reflection(ctx, profile, g, 0.79, 0.042, '196,240,233', gloss * 0.26, clock);
+    if (fired) {
+      const pool = ctx.createLinearGradient(0, top, 0, base);
+      pool.addColorStop(0, 'rgba(255,217,148,.28)');
+      pool.addColorStop(0.1, 'rgba(244,186,108,0)');
+      pool.addColorStop(0.74, 'rgba(35,30,34,0)');
+      pool.addColorStop(0.95, 'rgba(22,20,30,.24)');
+      pool.addColorStop(1, 'rgba(233,158,86,.24)');
+      ctx.fillStyle = pool;
+      ctx.fillRect(x - scale, top, scale * 2, height + 10);
     }
 
     if (level?.id === 'ring') {
@@ -286,6 +335,15 @@
       ellipse(ctx, x + Math.sin(i * 2.2 + clock * 1.7) * 1.6, y, r * t, ry * t, null,
         i % 4 === 0 ? 'rgba(66,37,21,.32)' : 'rgba(245,188,122,.27)', 0.7);
     }
+    for (let i = 0; i < 6; i++) {
+      const start = i * 2.4 + clock * 1.5;
+      const ratio = 0.58 + i * 0.073;
+      ctx.beginPath();
+      ctx.ellipse(x, y, r * ratio, ry * ratio, 0, start, start + 0.7);
+      ctx.strokeStyle = 'rgba(255,218,156,.47)';
+      ctx.lineWidth = 1.3;
+      ctx.stroke();
+    }
     for (let i = 0; i < 82; i++) {
       const t = Math.sqrt(grain(i + 40));
       const a = grain(i) * Math.PI * 2 + clock * 1.5;
@@ -295,15 +353,58 @@
     ellipse(ctx, x, y + 3, scale * 0.83, ry * 0.57, 'rgba(67,45,33,.41)');
   }
 
-  function guide(ctx, target, g) {
+  function guide(ctx, profile, target, g, touch) {
     ctx.save();
-    ctx.translate(g.x, g.base);
-    ctx.scale(1.025, 1.017);
-    ctx.translate(-g.x, -g.base);
+    const { x, base, height, scale } = g;
+    let largest = 0;
+    for (let i = 1; i < profile.length; i++) {
+      if (Math.abs(target[i] - profile[i]) > Math.abs(target[largest] - profile[largest])) largest = i;
+    }
+    const focus = touch?.height ?? largest / (profile.length - 1);
+    const here = radiusAt(profile, focus);
+    const goal = radiusAt(target, focus);
+    const direction = Math.sign(goal - here);
+    const y = base - height * focus;
+
+    // 两色只填在泥坯与目标之间，贴合后自然消失。
+    for (const side of [-1, 1]) {
+      for (let i = 1; i < profile.length; i++) {
+        const gap = (target[i] - profile[i] + target[i - 1] - profile[i - 1]) / 2;
+        if (Math.abs(gap) < 0.024) continue;
+        const y1 = base - height * (i - 1) / (profile.length - 1);
+        const y2 = base - height * i / (profile.length - 1);
+        ctx.beginPath();
+        ctx.moveTo(x + side * profile[i - 1] * scale, y1);
+        ctx.lineTo(x + side * profile[i] * scale, y2);
+        ctx.lineTo(x + side * target[i] * scale, y2);
+        ctx.lineTo(x + side * target[i - 1] * scale, y1);
+        ctx.closePath();
+        ctx.fillStyle = gap > 0 ? 'rgba(105,233,211,.29)' : 'rgba(255,196,95,.39)';
+        ctx.fill();
+      }
+      if (Math.abs(goal - here) > 0.035) {
+        const cx = x + side * (Math.max(goal, here) * scale + 18);
+        const d = side * direction;
+        ctx.beginPath();
+        ctx.moveTo(cx - 7 * d, y);
+        ctx.lineTo(cx + 6 * d, y);
+        ctx.moveTo(cx + d, y - 5);
+        ctx.lineTo(cx + 6 * d, y);
+        ctx.lineTo(cx + d, y + 5);
+        ctx.lineJoin = ctx.lineCap = 'round';
+        ctx.strokeStyle = direction > 0 ? '#99eddc' : '#ffcf92';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
+    }
     trace(ctx, target, g);
-    ctx.strokeStyle = 'rgba(226,223,182,.63)';
-    ctx.lineWidth = 1.35;
-    ctx.setLineDash([5, 6]);
+    ctx.lineCap = 'round';
+    ctx.setLineDash([5, 5]);
+    ctx.strokeStyle = 'rgba(30,31,21,.65)';
+    ctx.lineWidth = 3.3;
+    ctx.stroke();
+    ctx.strokeStyle = '#fff4ce';
+    ctx.lineWidth = 1.55;
     ctx.stroke();
     ctx.restore();
   }
@@ -320,6 +421,9 @@
     light.addColorStop(0, 'rgba(255,221,159,.46)'); light.addColorStop(1, 'rgba(255,221,159,0)');
     ellipse(ctx, x, y, 21, 21, light);
     ellipse(ctx, x, y, 6, 6, null, '#f2d5a7', 1);
+    const mirror = 2 * g.x - x;
+    ellipse(ctx, mirror, y, 5, 5, '#fff4ce', '#604639', 1.5);
+    ellipse(ctx, mirror, y, 9, 9, null, 'rgba(255,244,206,.6)');
     ctx.restore();
   }
 
@@ -336,9 +440,40 @@
     }
   }
 
+  // 用同一条流动边界裁切釉面与描出积釉亮边，松手前不改草稿。
+  function pourLayer(ctx, profile, g, options, progress) {
+    const { x, base, height, scale } = g;
+    const top = base - height;
+    const front = top - 3 + (height + 16) * progress;
+    const ripple = Math.sin(progress * Math.PI);
+    ctx.save();
+    ctx.beginPath();
+    for (let i = -40; i <= 40; i++) {
+      const u = i / 40;
+      const depth = 4 * (1 - u * u) + 9 * Math.pow(Math.max(0, Math.cos(14 * u + 0.5)), 6);
+      ctx.lineTo(x + u * scale, front + depth * ripple);
+    }
+    ctx.lineTo(x + scale, top - scale);
+    ctx.lineTo(x - scale, top - scale);
+    ctx.closePath();
+    ctx.clip();
+    vessel(ctx, profile, g, { ...options, poured: true });
+    trace(ctx, profile, g);
+    ctx.clip();
+    const light = ctx.createLinearGradient(0, front - 6, 0, front + 14);
+    light.addColorStop(0, 'rgba(255,253,222,0)');
+    light.addColorStop(0.32, 'rgba(255,253,222,.48)');
+    light.addColorStop(1, 'rgba(255,253,222,.18)');
+    ctx.globalAlpha = ripple;
+    ctx.fillStyle = light;
+    ctx.fillRect(x - scale, front - 6, scale * 2, 22);
+    ctx.restore();
+  }
+
   function createStage(canvas) {
     const ctx = canvas.getContext('2d', { alpha: false });
     const background = document.createElement('canvas');
+    let firedFrame = null;
     let w = 0;
     let h = 0;
     let dpr = 1;
@@ -347,6 +482,7 @@
       const rect = canvas.getBoundingClientRect();
       if (w === rect.width && h === rect.height && dpr === Math.min(devicePixelRatio || 1, 2)) return;
       w = rect.width; h = rect.height;
+      firedFrame = null;
       if (!w || !h) return;
       dpr = Math.min(devicePixelRatio || 1, 2);
       canvas.width = background.width = Math.round(w * dpr);
@@ -360,32 +496,60 @@
     function draw(session, level, visual) {
       if (!w || !h) return;
       const g = geometry(w, h, level?.height ?? 0.87);
-      ctx.drawImage(background, 0, 0, w, h);
-      wheel(ctx, g, visual.clock);
-      if (session.phase === engine.PHASE.SHAPE) clayDrops(ctx, g, visual.clock, visual.touch && !visual.touch.guide);
-      vessel(ctx, session.profile, g, {
-        clock: visual.clock, fired: session.phase === engine.PHASE.FIRED, poured: session.poured, glazeId: session.glazeId, level,
-      });
-      if (visual.target && level) guide(ctx, level.profile, g);
-      if (visual.touch) touchMark(ctx, g, { ...visual.touch, radius: radiusAt(session.profile, visual.touch.height) });
-      if (visual.effect?.kind === 'pour') {
-        const { progress } = visual.effect;
-        const top = g.base - g.height;
-        const end = top + g.height * Math.min(1, progress * 1.45);
-        const color = glazeById[session.glazeId].colors[2];
-        ctx.save();
-        ctx.globalAlpha = Math.sin(progress * Math.PI) * 0.93;
-        ctx.beginPath(); ctx.moveTo(g.x - g.scale * 0.51, top - 43);
-        ctx.bezierCurveTo(g.x - g.scale * 0.16, top - 55, g.x + g.scale * 0.12, top - 10, g.x - g.scale * 0.14, end);
-        ctx.strokeStyle = color; ctx.lineCap = 'round'; ctx.lineWidth = Math.max(4, g.scale * 0.063); ctx.stroke();
-        ellipse(ctx, g.x - g.scale * 0.14, end, 7, 3, color);
-        ctx.restore();
+      const { effect, touch } = visual;
+      const firing = effect?.kind === 'fire';
+      const progress = visual.pour ?? (effect?.kind === 'pour' ? effect.progress : null);
+      const options = {
+        clock: visual.clock, fired: session.phase === engine.PHASE.FIRED,
+        stopped: session.phase !== engine.PHASE.SHAPE,
+        poured: session.poured && progress == null, glazeId: session.glazeId, level,
+      };
+      // 窑火扫过时只改变光照，避免每帧重新切分哥窑开片。
+      if (firing && firedFrame) {
+        ctx.drawImage(firedFrame, 0, 0, w, h);
+      } else {
+        firedFrame = null;
+        ctx.drawImage(background, 0, 0, w, h);
+        wheel(ctx, g, visual.clock);
+        if (!options.stopped) clayDrops(ctx, g, visual.clock, touch && !touch.guide);
+        vessel(ctx, session.profile, g, options);
+        if (firing) {
+          firedFrame = document.createElement('canvas');
+          firedFrame.width = canvas.width;
+          firedFrame.height = canvas.height;
+          firedFrame.getContext('2d').drawImage(canvas, 0, 0);
+        }
       }
-      if (visual.effect?.kind === 'fire') {
+      if (effect?.kind === 'trim') {
+        const t = 1 - effect.progress;
+        const y = g.base - g.height * t;
+        const r = radiusAt(session.profile, t) * g.scale;
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(g.x - r, y);
+        ctx.quadraticCurveTo(g.x, y + r * 0.24, g.x + r, y);
+        ctx.lineTo(w, y); ctx.lineTo(w, h); ctx.lineTo(0, h); ctx.lineTo(0, y);
+        ctx.clip();
+        vessel(ctx, session.profile, g, { ...options, stopped: false });
+        ctx.restore();
+        arcStripe(ctx, g.x, y, r, r * 0.12, 'rgba(255,232,182,.62)', 2);
+      }
+      if (progress > 0) pourLayer(ctx, session.profile, g, options, progress);
+      if (visual.target && level) guide(ctx, session.profile, level.profile, g, touch);
+      if (touch) touchMark(ctx, g, { ...touch, radius: radiusAt(session.profile, touch.height) });
+      if (firing) {
         const glow = ctx.createRadialGradient(g.x, g.base - g.height * 0.4, 4, g.x, g.base - g.height * 0.4, g.scale * 1.93);
         glow.addColorStop(0, `rgba(250,142,65,${Math.sin(visual.effect.progress * Math.PI) * 0.57})`);
         glow.addColorStop(1, 'rgba(250,142,65,0)');
         ctx.fillStyle = glow; ctx.fillRect(0, 0, w, h);
+        const edge = g.x + (effect.progress * 2.6 - 1.3) * g.scale;
+        const shine = ctx.createLinearGradient(edge - g.scale * 0.22, g.base, edge + g.scale * 0.22, g.base + g.scale * 0.08);
+        shine.addColorStop(0, 'rgba(255,240,197,0)');
+        shine.addColorStop(0.5, 'rgba(255,248,215,.32)');
+        shine.addColorStop(1, 'rgba(255,240,197,0)');
+        trace(ctx, session.profile, g);
+        ctx.fillStyle = shine;
+        ctx.fill();
       }
     }
 

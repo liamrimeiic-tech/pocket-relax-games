@@ -6,12 +6,17 @@
   let waterNoise;
   let muted = false;
 
+  function reset() {
+    try { context?.close()?.catch(() => {}); } catch {}
+    context = master = waterNoise = null;
+  }
+
   function unlock() {
     if (muted) return;
-    if (!context) {
-      const AudioContext = root.AudioContext || root.webkitAudioContext;
-      if (!AudioContext) return;
-      try {
+    try {
+      if (!context || context.state === 'closed') {
+        const AudioContext = root.AudioContext || root.webkitAudioContext;
+        if (!AudioContext) return;
         context = new AudioContext();
         master = context.createGain();
         master.gain.value = 0.65;
@@ -23,17 +28,21 @@
           previous = previous * 0.72 + (Math.random() * 2 - 1) * 0.28;
           samples[i] = previous;
         }
-      } catch {
-        context = null;
-        return;
       }
+      // 系统中断后也在下一次手势里恢复。拒绝播放时保持静音，允许下次再试。
+      if (context.state !== 'running') context.resume()?.catch(() => {});
+    } catch {
+      reset();
     }
-    if (context.state === 'suspended') context.resume().catch(() => {});
   }
 
   function setMuted(value) {
     muted = value;
-    if (master) master.gain.setTargetAtTime(value ? 0 : 0.65, context.currentTime, 0.015);
+    try {
+      if (master) master.gain.setTargetAtTime(value ? 0 : 0.65, context.currentTime, 0.015);
+    } catch {
+      reset();
+    }
   }
 
   function tone(time, frequency, end, length, volume, type = 'sine') {
@@ -57,12 +66,10 @@
   }
 
   function lift() {
-    if (!context || muted) return;
     glass(context.currentTime + 0.006, 1175, 0.11);
   }
 
   function pour(delay, duration, startingLevel, count) {
-    if (!context || muted || !waterNoise) return;
     const time = context.currentTime + delay;
     const noise = context.createBufferSource();
     const filter = context.createBiquadFilter();
@@ -88,7 +95,6 @@
   }
 
   function seal() {
-    if (!context || muted) return;
     const time = context.currentTime + 0.006;
     tone(time, 235, 83, 0.16, 0.21);
     tone(time + 0.012, 470, 177, 0.073, 0.053, 'triangle');
@@ -96,14 +102,12 @@
   }
 
   function rewind() {
-    if (!context || muted) return;
     const time = context.currentTime + 0.006;
     tone(time, 560, 355, 0.15, 0.075);
     tone(time + 0.095, 365, 262, 0.21, 0.035);
   }
 
   function win() {
-    if (!context || muted) return;
     const time = context.currentTime + 0.02;
     [784, 987.77, 1174.66, 1568].forEach((pitch, index) => {
       glass(time + index * 0.075, pitch, 0.075);
@@ -111,5 +115,17 @@
     tone(time + 0.16, 523.25, 523.25, 0.48, 0.047, 'triangle');
   }
 
-  root.ColorPourAudio = { unlock, setMuted, lift, pour, seal, rewind, win };
+  function play(sound) {
+    return (...args) => {
+      try {
+        if (!muted && context?.state === 'running') sound(...args);
+      } catch {
+        reset();
+      }
+    };
+  }
+
+  root.ColorPourAudio = {
+    unlock, setMuted, lift: play(lift), pour: play(pour), seal: play(seal), rewind: play(rewind), win: play(win)
+  };
 })(window);

@@ -22,8 +22,11 @@
   let level = levels.find(item => !save.completed.includes(item.id)) || levels[levels.length - 1];
   let state = engine.createState(level);
   let selected = null;
+  let selectedAt = 0;
+  let hint = null;
   let hovered = null;
   let gesture = null;
+  let lastTap = null;
   let flight = null;
   let invalid = null;
   let buttons = [];
@@ -36,6 +39,7 @@
   let frameId = 0;
   let previousFrame = 0;
   let winPending = false;
+  let compact = false;
 
   function readSave() {
     let stored;
@@ -107,6 +111,7 @@
     $('campaign-progress').value = completed;
     $('fog-label').hidden = level.hidden.length === 0;
     $('undo').disabled = !!flight || !state.previous;
+    $('hint').disabled = !!flight || engine.isWon(state);
     $('restart').disabled = !!flight;
     $('rescue').disabled = !!flight || state.extraBottle || engine.isWon(state);
     $('rescue-label').textContent = state.extraBottle ? '空瓶已加' : '临时空瓶';
@@ -116,18 +121,28 @@
   }
 
   function layout() {
+    cancelGesture();
     width = stage.clientWidth;
     if (!width) return;
     pixelRatio = Math.min(window.devicePixelRatio || 1, 2.5);
     const count = state.bottles.length;
     const narrow = width < 540;
-    const sizes = count <= (narrow ? 5 : 7) ? [count] : [Math.ceil(count / 2), Math.floor(count / 2)];
-    const padding = narrow ? 8 : 24;
-    const cell = Math.min(105, (width - padding * 2) / sizes[0]);
-    const bottleWidth = Math.min(narrow ? 51 : 62, cell * 0.68);
-    const bottleHeight = narrow ? clamp(61 + bottleWidth * 1.4, 78, 118) : 132;
-    const top = sizes.length === 1 ? (narrow ? 78 : 99) : (narrow ? 61 : 66);
-    const separation = bottleHeight + (narrow ? 46 : 53);
+    compact = window.innerHeight <= 720;
+    const usable = width - (narrow ? 8 : 48);
+    // 每格至少留出 44 像素热区和 3 像素间隔，窄屏放不下时均分到下一排。
+    const columns = Math.max(1, Math.min(7, Math.floor(usable / 47)));
+    const rowCount = Math.max(count > (narrow ? 5 : 7) ? 2 : 1, Math.ceil(count / columns));
+    const sizes = Array.from({ length: rowCount }, (_, i) => Math.floor(count / rowCount) + Number(i < count % rowCount));
+    const cell = Math.min(105, usable / sizes[0]);
+    const bottleWidth = Math.min(narrow ? 56 : 62, cell * 0.71);
+    let bottleHeight = 132;
+    if (narrow) {
+      if (rowCount > 2) bottleHeight = 82;
+      else if (compact) bottleHeight = 101;
+      else bottleHeight = Math.min(144, 57 + bottleWidth * 1.65);
+    }
+    const top = narrow && (compact || rowCount > 1) ? 66 : 99;
+    const separation = bottleHeight + (narrow ? 53 : 55);
     height = Math.ceil(top + (sizes.length - 1) * separation + bottleHeight + 34);
     stage.style.height = height + 'px';
     canvas.width = Math.round(width * pixelRatio);
@@ -138,13 +153,13 @@
       const y = top + row * separation;
       for (let column = 0; column < size; column++) {
         const x = width / 2 + (column - (size - 1) / 2) * cell;
-        const hitWidth = Math.min(cell - 3, Math.max(44, bottleWidth + 18));
+        const hitWidth = Math.min(cell - 3, bottleWidth + 28);
         const button = buttons[positions.length];
         Object.assign(button.style, {
           left: x - hitWidth / 2 + 'px',
-          top: y - 14 + 'px',
+          top: y - 19 + 'px',
           width: hitWidth + 'px',
-          height: bottleHeight + 25 + 'px'
+          height: bottleHeight + 45 + 'px'
         });
         positions.push({ x, y, w: bottleWidth, h: bottleHeight });
       }
@@ -153,16 +168,22 @@
     schedule();
   }
 
+  function clearSelection() {
+    cancelGesture();
+    lastTap = null;
+    selected = null;
+    hint = null;
+    hovered = null;
+    invalid = null;
+    lift = [];
+  }
+
   function startLevel(next) {
     winPending = false;
     level = next;
     state = engine.createState(level);
-    selected = null;
-    hovered = null;
-    invalid = null;
     flight = null;
-    lift = [];
-    gesture = null;
+    clearSelection();
     setStatus(initialStatus);
     updateControls();
     layout();
@@ -170,11 +191,12 @@
 
   function chooseBottle(index) {
     if (flight || engine.isWon(state) || !state.bottles[index]) return;
-    audio.unlock();
     const bottle = state.bottles[index];
     invalid = null;
+    if (hint && selected === null && index !== hint.from) hint = null;
     if (selected === index) {
       selected = null;
+      hint = null;
       setStatus(initialStatus);
     } else if (selected === null) {
       if (engine.isSealed(bottle)) {
@@ -186,6 +208,7 @@
         return;
       }
       selected = index;
+      selectedAt = performance.now();
       audio.lift();
       const name = colors[bottle[bottle.length - 1].color].name;
       setStatus('已提起第 ' + (index + 1) + ' 瓶。把' + name + '倒进空瓶或同色瓶。');
@@ -212,9 +235,9 @@
 
   function startPour(plan) {
     const reduced = reducedMotion();
-    const approach = reduced ? 0 : 245;
-    const flow = reduced ? 120 : 293 + plan.count * 74;
-    const back = reduced ? 0 : 235;
+    const approach = reduced ? 0 : 205;
+    const flow = reduced ? 120 : 245 + plan.count * 72;
+    const back = reduced ? 0 : 195;
     const next = engine.pour(state, plan.from, plan.to);
     const sealed = [plan.to, plan.from].filter(index =>
       !engine.isSealed(state.bottles[index]) && engine.isSealed(next.bottles[index]));
@@ -222,9 +245,10 @@
     flight = {
       plan, before: state, next, at: performance.now(), reduced, approach, flow, back, sealed, revealed,
       end: approach + flow + Math.max(back, sealed.length && !reduced ? 430 : 0),
-      committed: false, corkPlayed: false
+      committed: false, corkPlayed: false, lift: lift[plan.from] || 0
     };
     selected = null;
+    hint = null;
     hovered = null;
     audio.pour(approach / 1000, flow / 1000, state.bottles[plan.to].length, plan.count);
     setStatus('正在倒入' + colors[plan.color].name + '…');
@@ -232,16 +256,18 @@
     schedule();
   }
 
-  function finishPour(animation) {
+  function finishPour(animation, interrupted = false) {
+    if (flight !== animation) return;
+    state = animation.next;
     flight = null;
     lift = [];
     if (engine.isWon(state)) {
       const firstClear = !save.completed.includes(level.id);
       if (firstClear) save.completed.push(level.id);
-      const saved = !firstClear || writeSave();
+      const saved = writeSave();
       setStatus(saved ? '本关分色完成，通关进度已保存。' : '本关分色完成，当前浏览器未能保存进度。', 'success');
       winPending = true;
-      audio.win();
+      if (!interrupted) audio.win();
     } else if (animation.revealed) {
       setStatus('雾散了。第 ' + (animation.plan.from + 1) + ' 瓶露出新的颜色。', 'success');
     } else if (animation.sealed.length) {
@@ -250,7 +276,7 @@
       setStatus(initialStatus);
     }
     updateControls();
-    if (winPending) showWin();
+    if (winPending && !interrupted) showWin();
   }
 
   function showWin() {
@@ -283,6 +309,7 @@
   }
 
   function syncSettings() {
+    document.documentElement.classList.toggle('reduced', reducedMotion());
     $('pattern-setting').checked = save.patterns;
     $('mute-setting').checked = save.muted;
     $('motion-setting').checked = reducedMotion();
@@ -294,25 +321,81 @@
     buttons[0]?.focus({ preventScroll: true });
   }
 
+  function cancelGesture() {
+    gesture?.button.classList.remove('pressing');
+    gesture = null;
+  }
+
+  function interrupt() {
+    cancelGesture();
+    lastTap = null;
+    hovered = invalid = null;
+    if (flight) finishPour(flight, true);
+    if (frameId) cancelAnimationFrame(frameId);
+    frameId = previousFrame = 0;
+    if (!document.hidden) schedule();
+  }
+
+  function resumeBoard() {
+    if (document.hidden) return;
+    resize();
+    showWin();
+    schedule();
+  }
+
+  document.addEventListener('visibilitychange', () => document.hidden ? interrupt() : resumeBoard());
+  window.addEventListener('blur', interrupt);
+  window.addEventListener('focus', resumeBoard);
+  window.addEventListener('pagehide', interrupt);
+  window.addEventListener('pageshow', resumeBoard);
+
+  // 触摸松开也是部分浏览器认可的激活时机，音频解锁不阻塞手势。
+  document.addEventListener('pointerdown', () => {
+    cancelGesture();
+    audio.unlock();
+  }, true);
+  document.addEventListener('pointerup', audio.unlock, true);
+  document.addEventListener('keydown', event => {
+    if (!event.repeat) audio.unlock();
+  }, true);
+  controls.addEventListener('contextmenu', event => {
+    event.preventDefault();
+    cancelGesture();
+  });
   controls.addEventListener('pointerdown', event => {
     const button = event.target.closest('.bottle-button');
-    if (!button || !event.isPrimary || event.button !== 0) return;
-    gesture = { pointer: event.pointerId, button };
-    button.setPointerCapture(event.pointerId);
-    audio.unlock();
+    if (flight || !button || !event.isPrimary || event.button !== 0 || engine.isWon(state)) return;
+    gesture = { pointer: event.pointerId, button, x: event.clientX, y: event.clientY, at: performance.now() };
+    button.classList.add('pressing');
+    try { button.setPointerCapture(event.pointerId); } catch { cancelGesture(); }
+  });
+  function moved(event) {
+    if (Math.hypot(event.clientX - gesture.x, event.clientY - gesture.y) > 13) return true;
+    const box = gesture.button.getBoundingClientRect();
+    return event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom;
+  }
+  controls.addEventListener('pointermove', event => {
+    if (gesture?.pointer === event.pointerId && moved(event)) cancelGesture();
   });
   controls.addEventListener('pointerup', event => {
     if (!gesture || gesture.pointer !== event.pointerId) return;
-    const { button } = gesture;
-    gesture = null;
-    const box = button.getBoundingClientRect();
-    if (event.clientX >= box.left && event.clientX <= box.right &&
-        event.clientY >= box.top && event.clientY <= box.bottom) chooseBottle(Number(button.dataset.index));
+    const { button, at } = gesture;
+    const cancelled = moved(event) || performance.now() - at > 550;
+    cancelGesture();
+    const index = Number(button.dataset.index);
+    // 减弱动效时倒水只有 120 毫秒，第二次落指可能已经赶上下一步。
+    if (cancelled || (lastTap?.index === index && at - lastTap.at < 180)) return;
+    lastTap = { index, at: performance.now() };
+    chooseBottle(index);
   });
-  controls.addEventListener('pointercancel', () => { gesture = null; });
+  for (const name of ['pointercancel', 'lostpointercapture']) {
+    controls.addEventListener(name, event => {
+      if (gesture?.pointer === event.pointerId) cancelGesture();
+    });
+  }
   controls.addEventListener('click', event => {
     const button = event.target.closest('.bottle-button');
-    if (button && event.detail === 0) chooseBottle(Number(button.dataset.index));
+    if (button && event.detail === 0 && !event.pointerType) chooseBottle(Number(button.dataset.index));
   });
   controls.addEventListener('pointerover', event => {
     const button = event.target.closest('.bottle-button');
@@ -328,6 +411,7 @@
     }
   });
   controls.addEventListener('keydown', event => {
+    if (event.repeat && (event.key === 'Enter' || event.key === ' ')) event.preventDefault();
     if (event.key === 'Escape' && selected !== null) {
       chooseBottle(selected);
       return;
@@ -356,20 +440,31 @@
     if (flight) return;
     const previous = engine.undo(state);
     if (!previous) return;
-    audio.unlock();
     audio.rewind();
     const changedCount = state.bottles.length !== previous.bottles.length;
     state = previous;
-    selected = null;
-    invalid = null;
-    lift = [];
+    clearSelection();
     setStatus(changedCount ? '已收回临时空瓶。' : '已撤销上一步。');
     updateControls();
     if (changedCount) layout();
     schedule();
   });
+  $('hint').addEventListener('click', () => {
+    if (flight || engine.isWon(state)) return;
+    clearSelection();
+    hint = engine.getHint(state, level);
+    if (hint) {
+      audio.lift();
+      setStatus('提示：先点第 ' + (hint.from + 1) + ' 瓶，再点第 ' + (hint.to + 1) + ' 瓶。', 'success');
+    } else {
+      setStatus('暂时没有合适的走法，试试撤销或加空瓶。');
+    }
+    updateControls();
+    schedule();
+  });
   $('restart').addEventListener('click', () => {
     if (flight) return;
+    audio.rewind();
     startLevel(level);
     setStatus('本关已重开。先选一个瓶子。');
   });
@@ -378,10 +473,7 @@
     const next = engine.addBottle(state);
     if (!next) return;
     state = next;
-    selected = null;
-    invalid = null;
-    lift = [];
-    audio.unlock();
+    clearSelection();
     audio.lift();
     setStatus('已在末尾加一只 4 格空瓶。');
     updateControls();
@@ -410,15 +502,23 @@
   for (const [id, key] of [['pattern-setting', 'patterns'], ['mute-setting', 'muted'], ['motion-setting', 'reduced']]) {
     $(id).addEventListener('change', event => {
       save[key] = event.target.checked;
-      audio.setMuted(save.muted);
+      if (key === 'muted') {
+        audio.setMuted(save.muted);
+        if (!save.muted) audio.unlock();
+      }
+      syncSettings();
       writeSave();
       schedule();
     });
   }
-  motionQuery.addEventListener('change', () => { syncSettings(); schedule(); });
+  motionQuery.addEventListener('change', () => {
+    syncSettings();
+    if (flight && reducedMotion()) finishPour(flight);
+    schedule();
+  });
 
   function schedule() {
-    if (!frameId) frameId = requestAnimationFrame(render);
+    if (!frameId && !document.hidden) frameId = requestAnimationFrame(render);
   }
 
   function drawShelves() {
@@ -436,14 +536,39 @@
       context.fillRect(left, y + 2, right - left, 6);
       context.fillStyle = '#ffffffa8';
       context.fillRect(left + 7, y + 2, right - left - 14, 1);
-      context.fillStyle = '#60806e';
       context.textAlign = 'center';
       context.textBaseline = 'middle';
-      context.font = '10px system-ui, sans-serif';
+      context.font = '600 11px system-ui, sans-serif';
     }
     positions.forEach((position, index) => {
-      context.fillText(labelNumber(index + 1), position.x, position.y + position.h + 22);
+      const x = position.x;
+      const y = position.y + position.h + 20;
+      const source = selected === index || hint?.from === index;
+      const receiver = hint?.to === index;
+      const legal = selected !== null && engine.getPour(state, selected, index);
+      if (source || receiver || legal) {
+        context.beginPath();
+        roundedBox(x - 16, y - 9, 32, 18, 9);
+        context.fillStyle = source ? '#105d48' : receiver ? '#245e93' : '#e3f6e8';
+        context.fill();
+        context.strokeStyle = legal ? '#39845f' : '#ffffffab';
+        context.stroke();
+      }
+      context.fillStyle = source || receiver ? '#fff' : legal ? '#15583a' : '#50695d';
+      context.fillText(labelNumber(index + 1), x, y);
     });
+  }
+
+  function roundedBox(x, y, w, h, radius) {
+    if (context.roundRect) context.roundRect(x, y, w, h, radius);
+    else {
+      context.moveTo(x + radius, y);
+      context.arcTo(x + w, y, x + w, y + h, radius);
+      context.arcTo(x + w, y + h, x, y + h, radius);
+      context.arcTo(x, y + h, x, y, radius);
+      context.arcTo(x, y, x + w, y, radius);
+      context.closePath();
+    }
   }
 
   function drawSeat(position, isSelected, isHover) {
@@ -462,9 +587,10 @@
     if (isSelected || isHover) {
       context.beginPath();
       context.ellipse(x, y + h + 3, w * 0.56, 5.5, 0, 0, Math.PI * 2);
-      context.strokeStyle = isSelected ? '#5f9879c0' : '#81a9927d';
-      context.lineWidth = 1;
+      context.strokeStyle = isSelected ? '#29835e' : '#81a9927d';
+      context.lineWidth = isSelected ? 2 : 1;
       context.stroke();
+      context.lineWidth = 1;
     }
   }
 
@@ -602,9 +728,13 @@
     const surface = Math.abs(angle) > 0.006 ? rotatedSurface(w, h, angle) : units => h * (0.982 - units * 0.176);
     const left = -w * 0.56 - Math.max(0, Math.sin(angle)) * h;
     const right = w * 0.56 + Math.max(0, -Math.sin(angle)) * h;
-    const amplitude = 0.65 + (ripple?.strength || 0) * 3;
+    const strength = ripple?.strength || 0;
     const phase = ripple?.phase || 0;
-    const wave = (y, x) => y + Math.sin(x / w * Math.PI * 1.8 + phase) * amplitude;
+    const wave = (y, x) => {
+      const u = x / w * Math.PI;
+      return y + 0.55 * Math.sin(u * 1.8) + strength *
+        (2.3 * Math.sin(u * 1.65 + phase) + 1.15 * Math.cos(u * 3.6 - phase * 1.3));
+    };
     const waveLine = (y, backwards = false) => {
       for (let i = 0; i <= 18; i++) {
         const x = mix(left, right, backwards ? 1 - i / 18 : i / 18);
@@ -725,11 +855,18 @@
 
   function drawBottle(position, bands, options = {}) {
     const { x, y, w, h } = position;
-    const { angle = 0, cork = 0, ripple, bubbles } = options;
+    const { angle = 0, cork = 0, ripple, bubbles, shine = 0 } = options;
     const neck = w * 0.27;
     context.save();
     context.translate(x, y);
     context.rotate(angle);
+
+    if (options.active || options.receiver) {
+      bottlePath(w, h);
+      context.lineWidth = 7;
+      context.strokeStyle = options.receiver ? '#74bafb78' : '#6cce9d87';
+      context.stroke();
+    }
 
     const glass = context.createLinearGradient(-w / 2, 0, w / 2, 0);
     glass.addColorStop(0, '#9abbad69');
@@ -749,6 +886,32 @@
     context.fillRect(-w, 0, w * 2, h + 3);
     context.globalAlpha = 1;
 
+    // 瓶肩弧光和侧边折射随瓶身转动，封瓶时扫过一道暖光。
+    const reflection = context.createLinearGradient(-w * 0.48, 0, w * 0.48, 0);
+    reflection.addColorStop(0, '#1c584524');
+    reflection.addColorStop(0.1, '#ffffff52');
+    reflection.addColorStop(0.28, '#ffffff00');
+    reflection.addColorStop(0.75, '#ffffff00');
+    reflection.addColorStop(0.93, '#184c571f');
+    reflection.addColorStop(1, '#ffffffae');
+    context.fillStyle = reflection;
+    context.fillRect(-w / 2, 0, w, h);
+    if (shine > 0 && shine < 1) {
+      const y = mix(h + w, -w, shine);
+      const flash = context.createLinearGradient(0, y - 18, 12, y + 14);
+      flash.addColorStop(0, '#fff7ba00');
+      flash.addColorStop(0.5, '#fffedcbd');
+      flash.addColorStop(1, '#fff7ba00');
+      context.fillStyle = flash;
+      context.fillRect(-w / 2, 0, w, h);
+    }
+    context.lineCap = 'round';
+    context.beginPath();
+    context.moveTo(-w * 0.167, h * 0.078);
+    context.bezierCurveTo(-w * 0.14, h * 0.21, -w * 0.32, h * 0.19, -w * 0.355, h * 0.274);
+    context.strokeStyle = '#ffffffed';
+    context.lineWidth = w * 0.072;
+    context.stroke();
     context.beginPath();
     context.moveTo(-w * 0.33, h * 0.32);
     context.quadraticCurveTo(-w * 0.38, h * 0.56, -w * 0.33, h * 0.79);
@@ -781,11 +944,11 @@
     context.restore();
 
     bottlePath(w, h);
-    context.strokeStyle = options.active ? '#589578' : '#628d82ab';
-    context.lineWidth = options.active ? 1.55 : 1.05;
+    context.strokeStyle = options.active ? '#0b6045' : options.receiver ? '#245e93' : '#4d796fbd';
+    context.lineWidth = options.active || options.receiver ? 2.15 : 1.15;
     context.stroke();
     context.beginPath();
-    context.roundRect(-neck * 1.13, -2.8, neck * 2.26, 7.4, 2.6);
+    roundedBox(-neck * 1.13, -2.8, neck * 2.26, 7.4, 2.6);
     context.fillStyle = '#edfff6b8';
     context.fill();
     context.strokeStyle = '#688f84a6';
@@ -831,26 +994,31 @@
     }
   }
 
-  function drawStream(from, to, color, progress, side) {
+  function drawStream(from, to, color, progress, units) {
     const start = clamp((progress - 0.86) / 0.14);
     const end = clamp(progress / 0.13);
     if (start >= end) return;
     const pigment = colors[color];
-    const x0 = from.x + side * 3;
-    const y0 = from.y + 1;
-    const x1 = mix(x0, to.x, 0.61);
-    const y1 = from.y - 10;
-    const y2 = to.y + 15;
+    const { side, angle, w } = from;
+    const x0 = from.x + side * w * 0.26 * Math.cos(angle);
+    const y0 = from.y + side * w * 0.26 * Math.sin(angle);
+    const x1 = mix(x0, to.x, 0.88);
+    const y1 = y0 - 3;
+    const y2 = to.y + to.h * (0.982 - units * 0.176);
+    const arc = 0.57;
     const sample = t => {
-      const u = 1 - t;
-      return { x: u * u * x0 + 2 * u * t * x1 + t * t * to.x, y: u * u * y0 + 2 * u * t * y1 + t * t * y2 };
+      // 先沿抛物线落进瓶口，再竖直流到正在上升的液面。
+      if (t >= arc) return { x: to.x, y: mix(to.y, y2, (t - arc) / (1 - arc)) };
+      const v = t / arc;
+      const u = 1 - v;
+      return { x: u * u * x0 + 2 * u * v * x1 + v * v * to.x, y: u * u * y0 + 2 * u * v * y1 + v * v * to.y };
     };
     const trace = (offset, stroke, weight) => {
       context.beginPath();
       for (let i = 0; i <= 20; i++) {
         const t = mix(start, end, i / 20);
         const point = sample(t);
-        context.lineTo(point.x + offset + Math.sin(t * 18 - progress * 37) * 0.65, point.y);
+        context.lineTo(point.x + offset + Math.sin(t * 18 - progress * 37) * 0.45, point.y);
       }
       context.strokeStyle = stroke;
       context.lineWidth = weight;
@@ -862,11 +1030,20 @@
     gradient.addColorStop(1, pigment.base);
     context.save();
     context.lineCap = 'round';
-    context.globalAlpha = 0.48;
-    trace(0, pigment.light, 10.5);
-    context.globalAlpha = 0.88;
-    trace(0, gradient, 6.5);
-    trace(-side * 1.5, '#ffffffe6', 1.35);
+    const thickness = Math.min(7.2, w * 0.16) * (0.6 + 0.4 * Math.sin(progress * Math.PI));
+    context.globalAlpha = 0.42;
+    trace(0, pigment.light, thickness + 3);
+    context.globalAlpha = 0.95;
+    trace(0, gradient, thickness);
+    trace(-side * thickness * 0.23, '#ffffffe6', 1.2);
+    if (end === 1) {
+      const spread = (progress * 3.6) % 1;
+      context.beginPath();
+      context.ellipse(to.x, y2, w * (0.1 + 0.3 * spread), 1 + 2 * spread, 0, 0, Math.PI * 2);
+      context.globalAlpha = 1 - spread;
+      context.strokeStyle = '#fff';
+      context.stroke();
+    }
     for (let i = 0; i < 4; i++) {
       const t = (progress * 5.6 + i * 0.24) % 1;
       if (t <= start || t >= end) continue;
@@ -879,21 +1056,32 @@
     context.restore();
   }
 
-  function movingPose(source, target, animation, time) {
+  function movingPose(source, target, animation, time, units) {
     const { approach, flow, back, reduced } = animation;
     if (reduced) return { ...source, angle: 0, side: 1 };
-    const edge = target.x - source.x;
-    const side = Math.abs(edge) > 1 ? Math.sign(edge) : target.x < width / 2 ? -1 : 1;
+    const reach = source.h + source.w * 0.65 + 18;
+    const side = target.x < reach ? -1 : width - target.x < reach ? 1 : Math.sign(target.x - source.x) || 1;
     const amount = time < approach ? ease(clamp(time / approach)) :
       time < approach + flow ? 1 : 1 - ease(clamp((time - approach - flow) / back));
-    const sway = time > approach && time < approach + flow ? Math.sin((time - approach) / flow * Math.PI) * 0.075 : 0;
-    const hoverX = target.x - side * (17 + target.w * 0.31);
-    const hoverY = target.y - (28 + target.w * 0.22);
+    const hoverX = target.x - side * (15 + target.w * 0.29);
+    const hoverY = target.y - (23 + target.w * 0.26);
+    // 液体越少，瓶底抬得越高。旋转途中给瓶底和两侧留出空间。
+    // 按半格采样瓶口与水平液面相交时的斜率，再按实际宽高换算倾角。
+    const slopes = [-0.39, -0.216, -0.031, 0.136, 0.303, 0.469, 0.642, 0.841, 1.152];
+    const lower = Math.min(Math.floor(units * 2), slopes.length - 2);
+    const slope = mix(slopes[lower], slopes[lower + 1], units * 2 - lower);
+    const angle = amount * Math.atan2(source.h, slope * source.w);
+    const radius = source.w * 0.5 + 4;
+    const extent = source.h * Math.sin(angle) + radius * Math.abs(Math.cos(angle));
+    const minX = side > 0 ? extent : radius;
+    const maxX = side < 0 ? width - extent : width - radius;
+    const startY = source.y - (time < approach ? animation.lift : 0);
+    const minY = radius * Math.sin(angle) - Math.min(0, Math.cos(angle)) * source.h + 3;
     return {
       ...source, side,
-      x: mix(source.x, hoverX, amount),
-      y: mix(source.y - 8, hoverY, amount) - Math.sin(amount * Math.PI) * 10 + 8 * (1 - amount) * Number(time >= approach),
-      angle: side * (amount * 1.08 + sway)
+      x: clamp(mix(source.x, hoverX, amount), minX, maxX),
+      y: Math.max(minY, mix(startY, hoverY, amount) - Math.sin(amount * Math.PI) * 12),
+      angle: side * angle
     };
   }
 
@@ -901,7 +1089,10 @@
     frameId = 0;
     const elapsed = previousFrame ? clamp(now - previousFrame, 0, 34) : 17;
     previousFrame = now;
-    if (!width || !height) return;
+    if (!width || !height) {
+      if (flight) finishPour(flight);
+      return;
+    }
     if (invalid && now - invalid.at >= 270) invalid = null;
     let animation = flight;
     let time = 0;
@@ -931,14 +1122,16 @@
     const to = animation?.plan.to;
     const flowTime = animation ? time - animation.approach : 0;
     const amount = animation ? clamp(flowTime / animation.flow) : 0;
+    const received = animation ? animation.before.bottles[to].length +
+      animation.plan.count * ease(clamp((amount - 0.13) / 0.87)) : 0;
     const settleTime = animation ? flowTime - animation.flow : 0;
     const moving = animation && (!animation.committed || settleTime < animation.back);
     for (let i = 0; i < positions.length; i++) {
       const active = selected === i;
       const hovering = hovered === i && !engine.isSealed(state.bottles[i]);
-      const targetLift = reducedMotion() ? 0 : active ? 9 : hovering ? 2 : 0;
+      const targetLift = reducedMotion() ? 0 : active ? 15 : hovering ? 2 : 0;
       const previous = lift[i] || 0;
-      const smoothed = mix(previous, targetLift, 1 - Math.exp(-elapsed / 50));
+      const smoothed = reducedMotion() ? 0 : mix(previous, targetLift, 1 - Math.exp(-elapsed / 38));
       lift[i] = Math.abs(smoothed - targetLift) <= 0.15 ? targetLift : smoothed;
       pending ||= lift[i] !== targetLift;
       drawSeat(positions[i], active, hovering);
@@ -953,34 +1146,42 @@
       let cork = Number(engine.isSealed(state.bottles[i]));
       let ripple;
       let bubbles;
-      if (i === to && animation && !animation.committed) {
-        const target = animation.before.bottles[to];
-        const added = Array.from({ length: animation.plan.count }, () => ({ color: animation.plan.color, hidden: false }));
-        bands = pack(target.concat(added), target.length + animation.plan.count * ease(amount));
+      if (selected === i && !reducedMotion() && now - selectedAt < 380) {
+        const age = Math.max(0, now - selectedAt);
+        ripple = { strength: 0.75 * Math.exp(-age / 120), phase: age / 45 };
+        pending = true;
       }
-      if (i === to && animation && !animation.reduced && flowTime > 0) {
+      if (i === to && animation && !animation.committed && !animation.reduced) {
+        const target = animation.before.bottles[to];
+        const added = animation.next.bottles[to].slice(target.length);
+        bands = pack(target.concat(added), received);
+      }
+      if (i === to && animation && !animation.reduced && amount >= 0.13) {
         const strength = Math.sin(amount * Math.PI) * 0.65 + 0.35 * (settleTime <= 0 ? 1 : Math.exp(-settleTime / 110));
         ripple = { strength, phase: flowTime / 34 };
         bubbles = { time: flowTime, duration: animation.flow };
       }
       const newlySealed = animation?.sealed.includes(i) && animation.committed;
       if (newlySealed && !animation.reduced) cork = clamp(settleTime / 135);
-      drawBottle(position, bands, { cork, active: selected === i, ripple, bubbles });
+      const shine = newlySealed && !animation.reduced ? clamp((settleTime - 60) / 340) : 0;
+      drawBottle(position, bands, {
+        cork, active: selected === i || hint?.from === i, receiver: hint?.to === i, ripple, bubbles, shine
+      });
       if (newlySealed && !animation.reduced) drawSparkles(position, clamp((settleTime - 95) / 335));
     }
     if (moving) {
       const { plan, before, next } = animation;
       const origin = positions[from];
       const target = positions[to];
-      const pose = movingPose(origin, target, animation, time);
       const sample = before.bottles[from];
-      const units = sample.length - ease(amount) * plan.count;
+      const units = sample.length - (animation.reduced ? 0 : ease(clamp(amount / 0.86))) * plan.count;
+      const pose = movingPose(origin, target, animation, time, units);
       const exposed = Math.ceil(units - 0.0001) - 1;
       const revealed = new Set();
       if (sample[exposed]?.hidden && amount > 0) revealed.add(exposed);
       const bands = animation.committed ? pack(next.bottles[from]) : pack(sample, units, revealed);
       if (amount > 0 && amount < 1 && !animation.reduced) {
-        drawStream(pose, target, plan.color, amount, pose.side);
+        drawStream(pose, target, plan.color, amount, received);
       }
       drawBottle(pose, bands, {
         angle: pose.angle, active: true,
@@ -995,7 +1196,8 @@
   updateControls();
   layout();
   const resize = () => {
-    if (stage.clientWidth !== width || Math.min(window.devicePixelRatio || 1, 2.5) !== pixelRatio) layout();
+    if (stage.clientWidth !== width || compact !== (window.innerHeight <= 720) ||
+        Math.min(window.devicePixelRatio || 1, 2.5) !== pixelRatio) layout();
   };
   new ResizeObserver(resize).observe(stage);
   window.addEventListener('resize', resize);

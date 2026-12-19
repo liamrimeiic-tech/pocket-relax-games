@@ -13,6 +13,7 @@
   const canvas = $('wheel');
   const stage = renderer.createStage(canvas);
   const systemMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  let systemReduced = systemMotion.matches;
   const dateFormat = new Intl.DateTimeFormat('zh-CN', { year: 'numeric', month: 'long', day: 'numeric' });
   let visible = 'workshop';
   let pointer = null;
@@ -23,6 +24,7 @@
   let clock = 0;
   let previousTime = 0;
   let persistTimer = 0;
+  let lastScore = null;
   let drawnPreview = null;
   const glazeControls = new Map();
 
@@ -55,7 +57,7 @@
   const state = load();
   const level = () => levelById.get(state.selection) ?? null;
   const session = () => state.drafts[state.selection] ??= engine.createSession(level());
-  const reduced = () => state.motion ?? systemMotion.matches;
+  const reduced = () => state.motion ?? systemReduced;
 
   function persist() {
     if (persistTimer) clearTimeout(persistTimer);
@@ -83,7 +85,7 @@
 
   function frameAt(now) {
     frame = 0;
-    if (visible !== 'workshop') return;
+    if (visible !== 'workshop' || document.hidden) return;
     const draft = session();
     const spinning = draft.phase === PHASE.SHAPE && !reduced();
     if (spinning && previousTime) clock += Math.min((now - previousTime) / 1000, 0.05);
@@ -91,13 +93,14 @@
     let animation = null;
     if (effect) {
       const progress = (now - effect.started) / effect.duration;
-      if (!reduced() && progress < 1) animation = { kind: effect.kind, progress: Math.max(0, progress) };
+      if (!reduced() && progress < 1) animation = { kind: effect.kind, progress: effect.start + (1 - effect.start) * Math.max(0, progress) };
       else effect = null;
     }
     stage.draw(draft, level(), {
       clock,
       target: draft.phase === PHASE.SHAPE && state.guide,
-      touch: pointer ?? (keyboard && draft.phase === PHASE.SHAPE ? { height: band, side: 1, guide: true } : null),
+      pour: pointer?.kind === 'pour' ? pointer.progress : null,
+      touch: pointer?.kind === 'shape' ? pointer : (keyboard && draft.phase === PHASE.SHAPE ? { height: band, side: 1, guide: true } : null),
       effect: animation,
     });
     if (spinning || animation) requestDraw();
@@ -105,20 +108,24 @@
   }
 
   function requestDraw() {
-    if (!frame && visible === 'workshop') frame = requestAnimationFrame(frameAt);
+    if (!frame && !document.hidden && visible === 'workshop') frame = requestAnimationFrame(frameAt);
   }
 
   function updateControls() {
     $('sound').setAttribute('aria-pressed', String(state.sound));
     $('motion').setAttribute('aria-pressed', String(reduced()));
     $('guide').setAttribute('aria-pressed', String(state.guide));
-    audio.configure(state.sound, visible === 'workshop' && session().phase === PHASE.SHAPE && !document.hidden);
+    audio.configure(state.sound && !document.hidden, visible === 'workshop' && session().phase === PHASE.SHAPE);
   }
 
   function updateScore() {
     const selected = level();
     const score = engine.similarity(session().profile, selected?.profile);
+    if (score === lastScore) return;
+    lastScore = score;
     if (selected) {
+      $('stage-score').textContent = score + '%';
+      $('stage-score').toggleAttribute('data-ready', score >= PASS_SCORE);
       $('score').firstChild.nodeValue = String(score);
       $('similarity-bar').value = score;
       $('threshold').textContent = score >= PASS_SCORE ? '轮廓已达标，可以停轮。' : `达到 ${PASS_SCORE}% 即可停轮定型`;
@@ -157,15 +164,14 @@
     $('step-glaze').setAttribute('aria-current', 'step');
     if (shaping) $('step-glaze').removeAttribute('aria-current');
     canvas.toggleAttribute('data-resting', !shaping);
+    $('stage-name').textContent = selected?.title ?? '自由拉坯';
+    $('stage-score').hidden = !selected || !shaping;
+    canvas.toggleAttribute('data-pouring', glazing && !draft.poured);
     canvas.tabIndex = shaping ? 0 : -1;
-    canvas.setAttribute('aria-label', shaping ? '陶坯。上和下选择高度，左键向内收，右键向外推。' : '陶器预览');
+    canvas.setAttribute('aria-label', shaping ? '陶坯。上和下选择高度，左键向内收，右键向外推。' : glazing && !draft.poured ? '从口沿向下滑动淋釉' : '陶器预览');
     $('stage-status').toggleAttribute('data-resting', !shaping);
     $('stage-status').lastChild.nodeValue = shaping ? '陶轮运转中' : glazing ? '陶轮已停' : '出窑成器';
-    if (shaping) {
-      $('stage-instructions').replaceChildren('向内拖收腰', Object.assign(document.createElement('span'), { className: 'hint-dot', textContent: '·' }), '向外拖鼓腹');
-    } else {
-      $('stage-instructions').textContent = fired ? glazeById.get(draft.glazeId).title : draft.poured ? '已淋釉，待入窑' : '陶坯待上釉';
-    }
+    updateHint();
     updateScore();
     const glaze = glazeById.get(draft.glazeId);
     if (glazing) {
@@ -186,12 +192,23 @@
     requestDraw();
   }
 
+  function updateHint() {
+    const draft = session();
+    const hint = $('stage-instructions');
+    if (draft.phase === PHASE.FIRED) hint.textContent = glazeById.get(draft.glazeId).title;
+    else if (draft.phase === PHASE.GLAZE) {
+      hint.textContent = draft.poured ? '已淋釉，待入窑' : '从口沿下滑，过半松手淋釉';
+    } else if (level() && state.guide) {
+      hint.innerHTML = '<span class="narrow">金色向内收</span><span class="hint-dot">·</span><span class="widen">青色向外推</span>';
+    } else hint.textContent = '向内拖收腰 · 向外拖鼓腹';
+  }
+
   function openWorkshop(selection) {
+    endGesture();
     if (levelById.has(selection)) state.lastCommission = selection;
     visible = 'workshop';
     state.selection = selection;
     effect = null;
-    pointer = null;
     band = 0.5;
     $('shelf').hidden = true;
     $('workshop').hidden = false;
@@ -213,6 +230,7 @@
   }
 
   function openShelf(focus = true) {
+    endGesture();
     visible = 'shelf';
     effect = null;
     previousTime = 0;
@@ -253,6 +271,7 @@
   }
 
   function openCatalog() {
+    endGesture();
     const grid = $('catalog-grid');
     grid.replaceChildren();
     const complete = new Set(state.shelf.map(piece => piece.levelId));
@@ -289,6 +308,8 @@
       requestDraw();
       return true;
     }
+    endGesture();
+    effect = null;
     if (type === 'fire') {
       const date = Date.now();
       const id = `${date}-${state.shelf.length + 1}`;
@@ -300,14 +321,14 @@
     return true;
   }
 
-  function playEffect(kind, duration) {
-    effect = { kind, duration, started: performance.now() };
-    audio[kind]();
+  function playEffect(kind, duration, start = 0) {
+    if (!reduced() && start < 1) effect = { kind, duration: duration * (1 - start), start, started: performance.now() };
+    if (kind !== 'trim') audio[kind]();
     requestDraw();
   }
 
-  function pullAt(height, strength) {
-    if (strength && action('pull', { height, amount: strength })) audio.movement(Math.abs(strength));
+  function pullAt(height, strength, fromHeight) {
+    if (strength && action('pull', { height, amount: strength, fromHeight })) audio.movement(Math.abs(strength));
   }
 
   function pointerCoords(event) {
@@ -315,54 +336,87 @@
     return { x: event.clientX - rect.left, y: event.clientY - rect.top };
   }
 
-  canvas.addEventListener('pointerdown', event => {
-    if (pointer || event.button !== 0 || session().phase !== PHASE.SHAPE) return;
-    const { x, y } = pointerCoords(event);
-    const g = stage.geometry(level());
-    const rimExtension = session().profile.at(-1) * g.scale * 0.23;
-    if (Math.abs(x - g.x) > g.scale * 1.5 || y < g.base - g.height - rimExtension - 12 || y > g.base + 20) return;
-    const height = clamp((g.base - y) / g.height, 0, 1);
-    keyboard = false;
-    pointer = { id: event.pointerId, x, side: x < g.x ? -1 : 1, height };
-    canvas.setPointerCapture(event.pointerId);
-    audio.unlock();
-    requestDraw();
-  });
-
-  canvas.addEventListener('pointermove', event => {
-    if (event.pointerId !== pointer?.id) return;
-    const { x, y } = pointerCoords(event);
-    const g = stage.geometry(level());
-    const dx = (x - pointer.x) * pointer.side;
-    const height = clamp((g.base - y) / g.height, 0, 1);
-    // 大步拖动细分为数次连续推拉，保持触屏和鼠标的力度一致。
-    const count = Math.max(1, Math.ceil(Math.abs(dx) / (g.scale * engine.MAX_PULL * 0.8)));
-    for (let i = 1; i <= count; i++) {
-      const t = pointer.height + (height - pointer.height) * i / count;
-      pullAt(t, dx / count / g.scale);
-    }
-    pointer.x = x;
-    pointer.height = height;
-    requestDraw();
-  });
-
-  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) canvas.addEventListener(type, event => {
-    if (event.pointerId !== pointer?.id) return;
+  function endGesture() {
+    const active = pointer;
     pointer = null;
+    keyboard = false;
+    if (active && canvas.hasPointerCapture(active.id)) canvas.releasePointerCapture(active.id);
+    if (active?.kind === 'pour') updateHint();
     if (persistTimer) persist();
     requestDraw();
+  }
+
+  // 仅在用户手势中解锁。触屏松手时再试一次，兼顾需要触摸结束才允许播放的浏览器。
+  for (const type of ['pointerdown', 'touchend', 'keydown']) {
+    document.addEventListener(type, audio.unlock, { capture: true, passive: true });
+  }
+  canvas.addEventListener('contextmenu', event => event.preventDefault());
+  canvas.addEventListener('pointerdown', event => {
+    if (pointer || event.isPrimary === false || event.button !== 0) return;
+    const draft = session();
+    if (draft.phase === PHASE.FIRED || draft.poured) return;
+    const { x, y } = pointerCoords(event);
+    const g = stage.geometry(level());
+    const rim = draft.profile.at(-1) * g.scale;
+    const top = g.base - g.height;
+    const pouring = draft.phase === PHASE.GLAZE;
+    if (Math.abs(x - g.x) > (pouring ? rim + 28 : g.scale * 1.55)
+      || y < top - rim * 0.23 - 18 || y > (pouring ? top + Math.max(24, rim * 0.25) : g.base + 22)) return;
+    canvas.setPointerCapture(event.pointerId);
+    keyboard = false;
+    pointer = { id: event.pointerId, kind: pouring ? 'pour' : 'shape', x, y, side: x < g.x ? -1 : 1,
+      height: clamp((g.base - y) / g.height, 0, 1), progress: 0, finger: event.pointerType === 'touch' };
+    if (pouring) effect = null;
+    requestDraw();
   });
+
+  function moveGesture(event) {
+    if (event.pointerId !== pointer?.id) return;
+    const { x, y } = pointerCoords(event);
+    const g = stage.geometry(level());
+    if (pointer.kind === 'pour') {
+      const ready = pointer.progress >= 0.5;
+      pointer.progress = clamp((y - pointer.y) / g.height, 0, 1);
+      if (ready !== (pointer.progress >= 0.5)) {
+        $('stage-instructions').textContent = ready ? '继续下滑，过半松手淋釉' : '松手淋釉 · 上滑可取消';
+      }
+    } else {
+      // 让落点在小范围内浮动，慢移积累到阈值后仍能微调，力度与事件频率无关。
+      const slack = pointer.finger ? 1.4 : 0;
+      const nextX = clamp(pointer.x, x - slack, x + slack);
+      pointer.y = clamp(pointer.y, y - slack, y + slack);
+      const height = clamp((g.base - pointer.y) / g.height, 0, 1);
+      const amount = (nextX - pointer.x) * pointer.side / g.scale * (pointer.finger ? 0.82 : 1);
+      pullAt(height, amount, pointer.height);
+      pointer.x = nextX;
+      pointer.height = height;
+    }
+    requestDraw();
+  }
+
+  canvas.addEventListener('pointermove', moveGesture);
+  canvas.addEventListener('pointerup', event => {
+    if (event.pointerId !== pointer?.id) return;
+    moveGesture(event);
+    const { kind, progress } = pointer;
+    endGesture();
+    if (kind === 'pour' && progress >= 0.5) pour(progress);
+  });
+  for (const type of ['pointercancel', 'lostpointercapture']) {
+    canvas.addEventListener(type, event => {
+      if (event.pointerId === pointer?.id) endGesture();
+    });
+  }
 
   canvas.addEventListener('focus', () => {
     keyboard = canvas.matches(':focus-visible');
     requestDraw();
   });
-  canvas.addEventListener('blur', () => { keyboard = false; requestDraw(); });
+  canvas.addEventListener('blur', endGesture);
   canvas.addEventListener('keydown', event => {
-    if (session().phase !== PHASE.SHAPE || !['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+    if (pointer || session().phase !== PHASE.SHAPE || !['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.key)) return;
     event.preventDefault();
     keyboard = true;
-    audio.unlock();
     if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
       band = clamp(band + (event.key === 'ArrowUp' ? 1 : -1) / (engine.SEGMENTS - 1), 0, 1);
       announce(`触点在距足底 ${Math.round(band * 100)}% 的高度。`);
@@ -395,9 +449,10 @@
     $(state.selection === 'free' ? 'free-tab' : 'commission-tab').focus();
   });
   $('open-catalog').addEventListener('click', openCatalog);
-  $('open-help').addEventListener('click', () => $('help').showModal());
+  $('open-help').addEventListener('click', () => { endGesture(); $('help').showModal(); });
   $('guide').addEventListener('click', () => {
     state.guide = !state.guide;
+    updateHint();
     persist(); updateControls(); requestDraw();
   });
   $('sound').addEventListener('click', () => {
@@ -408,8 +463,13 @@
     state.motion = !reduced();
     persist(); updateControls(); requestDraw();
   });
-  systemMotion.addEventListener('change', () => { updateControls(); requestDraw(); });
+  systemMotion.addEventListener('change', event => {
+    systemReduced = event.matches;
+    updateControls();
+    requestDraw();
+  });
   $('reset').addEventListener('click', () => {
+    endGesture();
     state.drafts[state.selection] = engine.createSession(level());
     band = 0.5;
     persist(); updateWorkshop(); announce('已换上一捧新泥。');
@@ -417,18 +477,20 @@
   $('stop').addEventListener('click', () => {
     audio.unlock();
     if (action('stop')) {
+      playEffect('trim', 460);
       glazeControls.get(session().glazeId).focus();
       announce('已停轮，可以选釉。');
     }
   });
-  $('pour').addEventListener('click', () => {
+  function pour(start = 0) {
     audio.unlock();
     if (action('pour')) {
-      playEffect('pour', 1030);
-      $('fire').focus();
+      playEffect('pour', 920, start);
+      $('fire').focus({ preventScroll: true });
       announce('已淋釉，可以入窑。');
     }
-  });
+  }
+  $('pour').addEventListener('click', () => pour());
   $('fire').addEventListener('click', () => {
     audio.unlock();
     if (action('fire')) {
@@ -453,12 +515,25 @@
       else openCatalog();
     }
   });
-  new ResizeObserver(() => { stage.resize(); requestDraw(); }).observe(canvas);
-  document.addEventListener('visibilitychange', () => {
-    if (document.hidden && persistTimer) persist();
+  new ResizeObserver(() => { endGesture(); stage.resize(); requestDraw(); }).observe(canvas);
+  window.addEventListener('blur', endGesture);
+  function pause() {
+    endGesture();
+    effect = null;
+    previousTime = 0;
+    cancelAnimationFrame(frame);
+    frame = 0;
+    audio.configure(false, false);
+  }
+  function resume() {
+    systemReduced = systemMotion.matches;
+    stage.resize();
     updateControls();
-  });
-  window.addEventListener('pagehide', () => { if (persistTimer) persist(); });
+    requestDraw();
+  }
+  document.addEventListener('visibilitychange', () => document.hidden ? pause() : resume());
+  window.addEventListener('pagehide', pause);
+  window.addEventListener('pageshow', resume);
   stage.resize();
   updateWorkshop();
 })();

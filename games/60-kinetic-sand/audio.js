@@ -6,24 +6,26 @@
   let grainBuffer;
   let enabled = true;
 
+  // 直接在用户手势中恢复音频，来电中断或系统拒绝后可再次尝试。
   function unlock() {
     if (!enabled) return;
-    if (!context) {
-      const Audio = window.AudioContext || window.webkitAudioContext;
-      if (!Audio) return;
-      try {
+    try {
+      if (!context || context.state === 'closed') {
+        const Audio = window.AudioContext || window.webkitAudioContext;
+        if (!Audio) return;
         context = new Audio();
-      } catch {
-        return;
+        grainBuffer = null;
       }
+      if (context.state !== 'running') context.resume()?.catch(() => {});
+      if (grainBuffer) return;
       master = context.createGain();
       master.gain.value = 0.57;
       const compressor = context.createDynamicsCompressor();
       compressor.threshold.value = -19;
       compressor.ratio.value = 3;
       master.connect(compressor).connect(context.destination);
-      grainBuffer = context.createBuffer(1, context.sampleRate * 2, context.sampleRate);
-      const data = grainBuffer.getChannelData(0);
+      const buffer = context.createBuffer(1, context.sampleRate * 2, context.sampleRate);
+      const data = buffer.getChannelData(0);
       let dark = 0;
       let grit = 0;
       for (let index = 0; index < data.length; index++) {
@@ -33,8 +35,10 @@
         grit *= 0.8;
         data[index] = (white * 0.58 + dark * 0.96) * (0.58 + grit);
       }
+      grainBuffer = buffer;
+    } catch {
+      // 音频不可用时保持静音，手势仍正常交给游戏处理。
     }
-    if (context.state === 'suspended') context.resume().catch(() => {});
   }
 
   function output(pan) {
@@ -88,8 +92,17 @@
   }
 
   function play(action, amount = 0.5, pan = 0) {
+    if (!enabled) return;
     unlock();
-    if (!enabled || !context) return;
+    if (!grainBuffer || context.state !== 'running') return;
+    try {
+      synthesize(action, amount, pan);
+    } catch {
+      // 个别浏览器不支持某些音频节点，跳过本次音效。
+    }
+  }
+
+  function synthesize(action, amount, pan) {
     const time = context.currentTime + 0.012;
     if (action === 'fill') {
       noise({ from: 2350, to: 680, time, length: 0.37, gain: 0.26, attack: 0.039, pan });
@@ -128,9 +141,13 @@
 
   function setEnabled(value) {
     enabled = value;
-    if (master) master.gain.setTargetAtTime(value ? 0.57 : 0, context.currentTime, 0.02);
     if (enabled) unlock();
+    try {
+      if (master) master.gain.setTargetAtTime(value ? 0.57 : 0, context.currentTime, 0.02);
+    } catch {
+      // 切换静音时系统可能已经关闭音频设备。
+    }
   }
 
-  window.KineticSandAudio = { play, setEnabled };
+  window.KineticSandAudio = { unlock, play, setEnabled };
 })();

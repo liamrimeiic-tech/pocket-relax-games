@@ -18,7 +18,7 @@
       const AudioContext = root.AudioContext || root.webkitAudioContext;
       if (!active || !AudioContext) return;
       try {
-        if (!context) {
+        if (!context || context.state === 'closed') {
           context = new AudioContext();
           compressor = context.createDynamicsCompressor();
           compressor.threshold.value = -20;
@@ -33,17 +33,25 @@
           const samples = noise.getChannelData(0);
           for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
         }
-        if (context.state !== 'running') context.resume().catch(() => {});
       } catch {
         context = output = compressor = null;
+        return;
+      }
+      // 部分设备要等抬手才允许播放。失败时沿用同一个上下文，下一次手势再试。
+      if (context.state !== 'running') {
+        try { Promise.resolve(context.resume()).catch(() => {}); } catch {}
       }
     }
 
     function setEnabled(value) {
       active = value;
       if (output) {
-        output.gain.cancelScheduledValues(context.currentTime);
-        output.gain.setTargetAtTime(value ? .65 : 0, context.currentTime, .008);
+        try {
+          output.gain.cancelScheduledValues(context.currentTime);
+          output.gain.setTargetAtTime(value ? .65 : 0, context.currentTime, .008);
+        } catch {
+          context = output = compressor = null;
+        }
       }
       if (value) unlock();
     }
@@ -87,6 +95,12 @@
 
     function play(kind, index = 0, delay = 0) {
       if (!active || context?.state !== 'running' || !output) return;
+      try { synthesize(kind, index, delay); } catch {
+        // 音频设备中断时仍继续结算画板。
+      }
+    }
+
+    function synthesize(kind, index, delay) {
       const at = context.currentTime + delay;
       if (kind === 'sip') {
         texture(at, 490, 2200, .19, .13, 4, .027);

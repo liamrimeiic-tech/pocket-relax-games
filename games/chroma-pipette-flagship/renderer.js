@@ -63,6 +63,31 @@
     });
   }
 
+  function hitCell(rect, grid, board, x, y, edges) {
+    const dx = x - rect.left, dy = y - rect.top;
+    if (!(dx >= 0 && dy >= 0 && dx < rect.width && dy < rect.height)) return -1;
+    const w = rect.width / grid.width, h = rect.height / grid.height;
+    const col = Math.floor(dx / w), row = Math.floor(dy / h);
+    const direct = row * grid.width + col;
+    // 只在白瓷上吸附，绝不跨过已经点中的颜色。两个外缘等近时留给玩家重选。
+    if (!edges || board[direct]) return direct;
+    let best = Infinity, second = Infinity, nearest = direct;
+    for (let j = Math.max(0, row - 1); j <= Math.min(grid.height - 1, row + 1); j++) {
+      for (let i = Math.max(0, col - 1); i <= Math.min(grid.width - 1, col + 1); i++) {
+        const index = j * grid.width + i;
+        if (!edges[index] || !board[index]) continue;
+        const distance = Math.hypot(dx - (i + .5) * w, dy - (j + .5) * h);
+        if (distance < best) {
+          second = best;
+          best = distance;
+          nearest = index;
+        } else second = Math.min(second, distance);
+      }
+    }
+    const unit = Math.min(w, h);
+    return best <= unit / 2 + Math.min(8, unit * .42) && second - best > 1 ? nearest : direct;
+  }
+
   function create(board, effects, audio) {
     const doc = board.ownerDocument;
     const view = doc.defaultView;
@@ -70,7 +95,7 @@
     const tiles = layer.getContext('2d');
     const painter = board.getContext('2d');
     const fx = effects.getContext('2d');
-    let level, visible, preview, cursor, animation, frame;
+    let level, visible, preview, cursor, edges, animation, frame;
     let skin = 'paper', surface = SKINS.paper;
     let width = 0, height = 0, pixels = 1, viewportWidth = 0, viewportHeight = 0, fxPixels = 1;
     let cellWidth = 0, cellHeight = 0;
@@ -148,13 +173,38 @@
         for (const fade of animation.fades) {
           painter.globalAlpha = fade.alpha;
           tile(painter, fade.event.index, 0, true);
+          if (!animation.reduced) {
+            const { x, y } = point(fade.event.index);
+            const r = cellWidth * (.14 + .48 * fade.alpha);
+            const bloom = painter.createRadialGradient(x, y, 0, x, y, r);
+            bloom.addColorStop(0, '#fffef1');
+            bloom.addColorStop(.67, COLORS[fade.event.color].light);
+            bloom.addColorStop(1, '#ffffff00');
+            painter.globalAlpha = Math.sin(Math.PI * fade.alpha) * .88;
+            dot(painter, x, y, r, bloom);
+            star(painter, x - r * .35, y - r * .4, r * .54, '#fffff3');
+          }
         }
         painter.globalAlpha = 1;
+      }
+      if (edges && !preview) {
+        edges.forEach((edge, i) => {
+          if (!edge) return;
+          const { x, y } = point(i);
+          painter.beginPath();
+          painter.roundRect(x - cellWidth * .42, y - cellHeight * .42, cellWidth * .84, cellHeight * .84, 3);
+          painter.lineWidth = 3;
+          painter.strokeStyle = '#154035bb';
+          painter.stroke();
+          painter.lineWidth = 1.5;
+          painter.strokeStyle = '#fffde1';
+          painter.stroke();
+        });
       }
       if (preview?.events.length) {
         const area = new Set(preview.events.map(event => event.index));
         const shift = cellWidth * .04;
-        painter.fillStyle = '#3b463951';
+        painter.fillStyle = '#162f2b75';
         visible.forEach((color, i) => {
           if (area.has(i)) return;
           const { x, y } = point(i);
@@ -375,9 +425,11 @@
         fx.textBaseline = 'middle';
         fx.strokeStyle = '#fffaec';
         fx.lineWidth = 3;
-        fx.strokeText(label.text, p.x, p.y - 11 - 23 * t);
+        const x = clamp(p.x, 48, viewportWidth - 48);
+        const y = Math.max(16, p.y - 11 - 23 * t);
+        fx.strokeText(label.text, x, y);
         fx.fillStyle = label.full ? '#866020' : '#1c5848';
-        fx.fillText(label.text, p.x, p.y - 11 - 23 * t);
+        fx.fillText(label.text, x, y);
       }
       fx.globalAlpha = 1;
     }
@@ -393,6 +445,7 @@
         job.fullPlayed = true;
         audio.play('full');
       }
+      const before = job.started;
       while (job.started < job.events.length && job.time >= job.started * job.step) {
         const event = job.events[job.started];
         const time = job.started * job.step;
@@ -409,6 +462,7 @@
         job.fades.push({ event, time, alpha: 0 });
         job.started++;
       }
+      if (job.started !== before) job.options.onClear?.(job.options.combo - job.events.length + job.started);
       job.fades = job.fades.filter(fade => {
         dirty = true;
         fade.alpha = clamp((job.time - fade.time) / job.fadeTime);
@@ -458,14 +512,16 @@
       const reduced = options.reduced;
       const step = reduced ? 24 : events.length > 13 ? 36 : 79;
       const travel = reduced ? 30 : 205;
-      const fadeTime = reduced ? 35 : 108;
+      const fadeTime = reduced ? 35 : 185;
       const finalTile = (events.length - 1) * step;
       const free = events.findIndex(event => event.free);
       const trigger = events.length >= 8 && (free < 0 || free > 7) ? 7 : free;
       const event = events[trigger];
       const accent = event && { trigger, time: trigger * step, index: event.free ? event.from : event.index };
       const end = reduced ? Math.max(finalTile + 80, accent ? accent.time + 130 : 0) : finalTile + 420;
-      const labels = [{ index: events.at(-1).index, text: '−' + events.length, time: finalTile + 24, duration: 390 }];
+      const combo = options.combo || events.length;
+      const text = combo >= 3 ? combo + ' 连击' : '净釉 ' + events.length + ' 格';
+      const labels = [{ index: events.at(-1).index, text, time: finalTile + 24, duration: 390 }];
       if (options.full) labels.push({ full: true, text: '收满！', time: finalTile + travel - 35, duration: 245 });
       preview = null;
       cursor = null;
@@ -483,6 +539,7 @@
     function setLevel(data) {
       complete('cancelled');
       level = data;
+      edges = null;
       visible = data.tiles.slice();
       preview = null;
       cursor = null;
@@ -498,17 +555,15 @@
       paintBoard();
     }
 
-    function setPreview(plan, index) {
+    function setPreview(plan, index, exposed) {
       preview = plan;
       cursor = index;
+      edges = exposed;
       paintBoard();
     }
 
-    function cellAt(clientX, clientY) {
-      const rect = board.getBoundingClientRect();
-      const x = Math.floor((clientX - rect.left) / rect.width * level.width);
-      const y = Math.floor((clientY - rect.top) / rect.height * level.height);
-      return x >= 0 && y >= 0 && x < level.width && y < level.height ? y * level.width + x : -1;
+    function cellAt(clientX, clientY, exposed) {
+      return hitCell(board.getBoundingClientRect(), level, visible, clientX, clientY, exposed);
     }
 
     new view.ResizeObserver(resizeBoard).observe(board);
@@ -518,5 +573,5 @@
     };
   }
 
-  return { create, miniature };
+  return { create, miniature, hitCell };
 }));

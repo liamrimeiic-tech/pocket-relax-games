@@ -43,7 +43,7 @@
         <section class="stage" aria-label="陶轮工作台">
           <canvas id="wheel" tabindex="0" aria-label="陶坯。上和下选择高度，左键向内收，右键向外推。" aria-describedby="stage-instructions">陶坯工作台</canvas>
           <div class="stage-top">
-            <span class="stage-title"><span class="stage-icon" aria-hidden="true"></span> 陶轮工作台</span>
+            <span class="stage-title"><span class="stage-icon" aria-hidden="true"></span><span id="stage-name">陶轮工作台</span><strong id="stage-score"></strong></span>
             <span id="stage-status" class="stage-status"><span aria-hidden="true"></span>陶轮运转中</span>
           </div>
           <div class="stage-bottom">
@@ -76,7 +76,7 @@
           <div id="glaze-panel" hidden>
             <p class="index-label">停轮之后</p>
             <h2>为器物选釉</h2>
-            <p class="description">釉色入窑后才会显现。选好一色，沿口沿淋下去。</p>
+            <p class="description">选好釉色，从口沿向下滑过一半再松手，也可以点「淋釉」。</p>
             <div id="glaze-options" class="glaze-options" role="group" aria-label="传世名釉"></div>
             <p id="glaze-note" class="muted glaze-note"></p>
             <div class="glaze-actions"><button id="pour" class="outline" type="button">淋釉</button><button id="fire" class="primary" type="button">入窑烧制 <span aria-hidden="true">→</span></button></div>
@@ -87,7 +87,7 @@
             <h2 id="fired-name"></h2>
             <p id="fired-note" class="description"></p>
             <div class="fired-actions">
-              <button class="primary wide" id="save-png" type="button">保存 PNG 留影 <span aria-hidden="true">↓</span></button>
+              <button class="primary wide" id="save-png" type="button">保存留影 <span aria-hidden="true">↓</span></button>
               <button class="outline wide" id="fired-shelf" type="button">去博古架看看 <span aria-hidden="true">→</span></button>
               <div class="fired-followup">
                 <button class="plain" id="replay" type="button">再做一件</button>
@@ -119,9 +119,10 @@
   <dialog id="help" aria-labelledby="help-title">
     <div class="dialog-header"><h2 id="help-title">怎样拉坯</h2><form method="dialog"><button class="close" aria-label="关闭操作说明">×</button></form></div>
     <div class="help-content">
-      <p>按住陶坯任意一侧，往中心拖会收窄，往外拖会变宽。换个高度继续，虚线是委托器型的轮廓。</p>
+      <p>按住陶坯任意一侧，往中心拖会收窄，往外拖会变宽。沿着器身斜拖可以修出长弧。手指挡住时，看另一侧的亮点。</p>
+      <p>虚线是目标轮廓。金色处往里收，青色处往外推，箭头指向需要调整的方向。只想看泥坯时，可以关掉「目标轮廓」。</p>
       <p>也可以用键盘。聚焦陶轮后，用 ↑ ↓ 选高度，用 ← 收窄、→ 推宽。</p>
-      <p>相似度达到要求即可停轮。选釉、淋釉、入窑，作品就会收入博古架。自由拉坯随时可以停轮。</p>
+      <p>相似度达标即可停轮。选釉后从口沿下滑，过半松手淋釉，滑回上半部松手取消。也可以点「淋釉」。入窑后作品会收入博古架。自由拉坯随时可以停轮。</p>
     </div>
   </dialog>
   <script src="../../back-pill.js" defer></script>

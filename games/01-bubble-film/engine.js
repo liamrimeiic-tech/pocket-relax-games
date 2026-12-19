@@ -71,16 +71,16 @@
     }
   }
 
-  function applyPressure(state, point, dx, dy, speed, dt, mode) {
+  function applyPressure(state, point, dx, dy, speed, dt, travel, mode) {
     const tool = data.tools[mode];
-    if (mode === 'heat' && state.hold < 0.16) return;
+    if (mode === 'heat' && state.hold < tool.warmup) return;
     layFilm(state, point.x, point.y, dx, dy, tool, mode === 'heat');
     for (const bubble of state.bubbles) {
       const ox = bubble.x - point.x;
       const oy = bubble.y - point.y;
       if (mode === 'heat') {
         const distance = Math.hypot(ox, oy);
-        if (distance < tool.span && bubble.r <= 10) {
+        if (distance < tool.span && bubble.r <= tool.maxRadius) {
           bubble.warmth += dt * (1.3 - 0.65 * distance / tool.span);
           bubble.squeeze = Math.min(0.6, bubble.warmth * 0.8);
         }
@@ -91,15 +91,18 @@
       if (along < -Math.min(18, bubble.r) || along > tool.reach + bubble.r || Math.abs(across) > tool.span + bubble.r * 0.45) continue;
 
       const flank = clamp(across / tool.span, -1, 1);
-      const sideways = flank * Math.abs(flank) * 0.24;
+      const sideways = flank * Math.abs(flank) * 0.15;
       const face = 9 + bubble.r * 0.65;
       const pressure = clamp((tool.reach + bubble.r - along) / (tool.reach + bubble.r), 0, 1);
       const push = (95 + speed * 0.54) * (0.3 + pressure * 0.7);
-      const correction = Math.max(0, face - along) * Math.min(0.82, dt * 105);
+      // 快划时每个采样分到的时间很短。按刃口实际走过的距离补足接触压力。
+      const contact = Math.max(dt * 105, travel / 6);
+      const correction = Math.max(0, face - along) * Math.min(0.82, contact);
       bubble.x += (dx - dy * sideways) * correction;
       bubble.y += (dy + dx * sideways) * correction;
-      bubble.vx = bubble.vx * 0.60 + (dx - dy * sideways) * push * 0.40;
-      bubble.vy = bubble.vy * 0.60 + (dy + dx * sideways) * push * 0.40;
+      const response = 1 - Math.exp(-Math.max(dt * 60, travel / 7));
+      bubble.vx += ((dx - dy * sideways) * push - bubble.vx) * response;
+      bubble.vy += ((dy + dx * sideways) * push - bubble.vy) * response;
       bubble.angle = Math.atan2(dy, dx);
       bubble.squeeze = Math.max(bubble.squeeze, 0.15 + pressure * 0.50);
     }
@@ -122,6 +125,8 @@
         first.vx += (second.vx - first.vx) * weight;
         first.vy += (second.vy - first.vy) * weight;
         first.r = Math.sqrt(area);
+        first.mergeAngle = Math.atan2(dy, dx);
+        first.rebound = 1;
         first.squeeze = Math.max(first.squeeze, second.squeeze, 0.3);
         first.warmth = 0;
         state.events.push({ type: 'merge', x: first.x, y: first.y, r: first.r });
@@ -139,6 +144,7 @@
       bubble.vx *= drag;
       bubble.vy *= drag;
       bubble.squeeze *= Math.exp(-9 * dt);
+      if (bubble.rebound) bubble.rebound = Math.max(0, bubble.rebound - dt / 0.38);
     }
     mergeBubbles(state);
     state.bubbles = state.bubbles.filter(bubble => {
@@ -147,11 +153,20 @@
       const y = Math.abs(bubble.y - state.height / 2) - (state.height / 2 - data.corner);
       const edge = Math.hypot(Math.max(0, x), Math.max(0, y)) + Math.min(Math.max(x, y), 0) - data.corner;
       const gone = edge > bubble.r * 0.22;
-      if (!gone && bubble.warmth < 0.76) {
+      if (!gone && bubble.warmth < data.tools.heat.threshold) {
         bubble.warmth = Math.max(0, bubble.warmth - dt * 0.20);
         return true;
       }
-      state.events.push({ type: gone ? 'pop' : 'heat', x: bubble.x, y: bubble.y, r: bubble.r });
+      if (gone) {
+        // 将排气位置投回真实膜边，圆角上的碎环沿当地法线散开。
+        const nx = bubble.x - clamp(bubble.x, data.corner, state.width - data.corner);
+        const ny = bubble.y - clamp(bubble.y, data.corner, state.height - data.corner);
+        const angle = Math.atan2(ny, nx);
+        state.events.push({ type: 'pop', angle, x: bubble.x - Math.cos(angle) * edge,
+          y: bubble.y - Math.sin(angle) * edge, r: bubble.r });
+      } else {
+        state.events.push({ type: 'heat', x: bubble.x, y: bubble.y, r: bubble.r });
+      }
       return false;
     });
     if (!state.bubbles.length) {
@@ -177,14 +192,15 @@
     const steady = mode === 'heat' ? distance < Math.max(2.8, 125 * dt) : !moving;
     state.hold = active && steady ? state.hold + dt : 0;
     const direction = moving ? { x: mx / distance, y: my / distance } : active ? nearestEdge(state, stroke.to) : null;
-    const steps = clamp(Math.ceil(Math.max(distance / 7, dt * 80)), 1, 96);
+    // 单步小于最小气泡的半径，覆盖手指从画布一角直接划到对角的情况。
+    const steps = clamp(Math.ceil(Math.max(distance / 3, dt * 100)), 1, 300);
     const speed = Math.min(distance / dt, 1250);
     const holding = state.hold > (mode === 'fine' ? 0.25 : 0.42);
     for (let i = 1; i <= steps && !state.complete; i++) {
       if (active && (mode === 'heat' || moving || holding)) {
         const ratio = i / steps;
         const point = { x: stroke.from.x + mx * ratio, y: stroke.from.y + my * ratio };
-        applyPressure(state, point, direction.x, direction.y, speed, dt / steps, mode);
+        applyPressure(state, point, direction.x, direction.y, speed, dt / steps, distance / steps, mode);
       }
       integrate(state, dt / steps);
     }

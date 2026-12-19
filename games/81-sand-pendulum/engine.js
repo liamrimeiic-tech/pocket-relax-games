@@ -104,7 +104,7 @@
 
   function fill(state, color, amount = 62) {
     if (state.phase === 'frame' || state.phase === 'raking' ||
-      !Object.hasOwn(COLORS, color) || !Number.isFinite(amount) || amount <= 0) return 0;
+      !Object.prototype.hasOwnProperty.call(COLORS, color) || !Number.isFinite(amount) || amount <= 0) return 0;
     const added = Math.min(amount, CAPACITY - state.sand);
     if (added <= 1e-8) return 0;
     const top = state.layers[state.layers.length - 1];
@@ -147,7 +147,8 @@
       // 盘缘限位吸收过量回弹能量，保留松手位置。
       const spread = Math.hypot((state.vx + damping * state.x) / x,
         (state.vy + damping * state.y) / y);
-      const scale = Math.sqrt(Math.max(0, LIMIT * LIMIT - state.x * state.x - state.y * state.y)) / spread;
+      const scale = spread > 0
+        ? Math.sqrt(Math.max(0, LIMIT * LIMIT - state.x * state.x - state.y * state.y)) / spread : 0;
       state.vx = (state.vx + damping * state.x) * scale - damping * state.x;
       state.vy = (state.vy + damping * state.y) * scale - damping * state.y;
     }
@@ -270,12 +271,17 @@
     return { coverage, fidelity, score: Math.min(coverage, fidelity) };
   }
 
-  function canFrame(state) {
-    if (state.phase !== 'swing' && state.phase !== 'rest') return false;
+  function frameProgress(state) {
+    if (state.phase === 'frame') return 1;
+    if (state.phase !== 'swing' && state.phase !== 'rest') return 0;
     const { coverage, fidelity } = metrics(state);
-    if (!state.target) return coverage >= 1;
-    return coverage >= COVERAGE_GOAL && fidelity >= FIT_GOAL
-      && state.time >= duration(state.level) * 0.82;
+    if (!state.target) return coverage;
+    return Math.min(1, coverage / COVERAGE_GOAL, fidelity / FIT_GOAL,
+      state.time / (duration(state.level) * 0.82));
+  }
+
+  function canFrame(state) {
+    return state.phase !== 'frame' && frameProgress(state) >= 1;
   }
 
   function frame(state) {
@@ -294,5 +300,5 @@
   }
 
   return { STEP, CAPACITY, COLORS, frequencies, flowRate, recommended, launchPoint, duration,
-    reference, create, tune, fill, pull, cancelPull, release, step, metrics, canFrame, frame, rake };
+    reference, create, tune, fill, pull, cancelPull, release, step, metrics, frameProgress, canFrame, frame, rake };
 }));

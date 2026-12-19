@@ -135,7 +135,8 @@
     return Math.hypot(point.x - a.x - dx * t, point.y - a.y - dy * t);
   }
 
-  function crosses(polygon, a, b) {
+  // 返回剪尖首次进入凸片的位置，长线段也能按经过的先后顺序落剪。
+  function entryTime(polygon, a, b) {
     let enter = 0;
     let exit = 1;
     for (let index = 0; index < polygon.length; index += 1) {
@@ -143,12 +144,43 @@
       const d = polygon[(index + 1) % polygon.length];
       const start = turn(c, d, a);
       const end = turn(c, d, b);
-      if (start < -EPSILON && end < -EPSILON) return false;
+      if (start < -EPSILON && end < -EPSILON) return Infinity;
       if (start < -EPSILON) enter = Math.max(enter, start / (start - end));
       else if (end < -EPSILON) exit = Math.min(exit, start / (start - end));
-      if (enter - exit > EPSILON) return false;
+      if (enter - exit > EPSILON) return Infinity;
     }
-    return true;
+    return enter;
+  }
+
+  // 两条不相交线段的最近点中，至少有一个是端点。
+  function strokeDistance(piece, from, to) {
+    let distance = Infinity;
+    for (let index = 0; index < piece.length; index += 1) {
+      const a = piece[index];
+      const b = piece[(index + 1) % piece.length];
+      distance = Math.min(distance, distanceToSegment(a, from, to),
+        distanceToSegment(from, a, b), distanceToSegment(to, a, b));
+    }
+    return distance;
+  }
+
+  // 保留转角和首尾，把偏差小于容许值的短段合成一刀，减少长划时的碎片。
+  function simplifyStroke(points, tolerance) {
+    if (points.length < 3 || !(tolerance > 0)) return points;
+    const result = [points[0]];
+    const stack = [[0, points.length - 1]];
+    while (stack.length) {
+      const [start, end] = stack.pop();
+      let farthest = tolerance;
+      let corner = -1;
+      for (let i = start + 1; i < end; i += 1) {
+        const distance = distanceToSegment(points[i], points[start], points[end]);
+        if (distance > farthest) { farthest = distance; corner = i; }
+      }
+      if (corner < 0) result.push(points[end]);
+      else stack.push([corner, end], [start, corner]);
+    }
+    return result;
   }
 
   function capsule(a, b, radius) {
@@ -233,24 +265,30 @@
 
     cutAlong(from, to, tolerance = 0) {
       if (this.phase !== 'cut' || this.level.id === 'free') return [];
+      if (![from.x, from.y, to.x, to.y].every(Number.isFinite)) return [];
       const pending = this.guides.filter(guide => !this.finishedGuides.has(guide.id));
-      const hits = pending.filter(guide => guide.pieces.some(piece => crosses(piece, from, to)));
-      if (!hits.length && tolerance > 0) {
-        let nearest = tolerance;
+      const hits = pending.map(guide => ({
+        guide, t: Math.min(...guide.pieces.map(piece => entryTime(piece, from, to)))
+      })).filter(hit => Number.isFinite(hit.t)).sort((a, b) => a.t - b.t);
+      if (!hits.length && tolerance > 0 && Number.isFinite(tolerance)) {
+        let nearest = Infinity;
         for (const guide of pending) {
-          const distance = Math.min(...guide.pieces.flatMap(piece => piece.map((a, index) => distanceToSegment(to, a, piece[(index + 1) % piece.length]))));
-          if (distance < nearest) {
-            hits[0] = guide;
+          const distance = Math.min(...guide.pieces.map(piece => strokeDistance(piece, from, to)));
+          if (distance <= tolerance + EPSILON && distance < nearest) {
+            hits[0] = { guide, t: 1 };
             nearest = distance;
           }
         }
       }
-      return hits.map(guide => this.cutGuide(guide.id, to)).filter(Boolean);
+      return hits.map(({ guide, t }) => this.cutGuide(guide.id, {
+        x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t
+      })).filter(Boolean);
     }
 
-    cutStroke(points, radius = .035) {
+    cutStroke(points, radius = .035, tolerance = 0) {
       if (this.phase !== 'cut' || this.level.id !== 'free' || !points.length || radius <= 0) return null;
-      const track = points.length === 1 ? [points[0], points[0]] : points;
+      if (!Number.isFinite(radius) || points.some(p => !Number.isFinite(p.x) || !Number.isFinite(p.y))) return null;
+      const track = points.length === 1 ? [points[0], points[0]] : simplifyStroke(points, tolerance);
       const blade = track.slice(1).map((point, index) => capsule(track[index], point, radius));
       return this.applyCut(this.clip(blade), track.at(-1));
     }

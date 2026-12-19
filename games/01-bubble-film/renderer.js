@@ -10,7 +10,18 @@
 
   function rounded(ctx, x, y, width, height, radius) {
     ctx.beginPath();
-    ctx.roundRect(x, y, width, height, radius);
+    if (ctx.roundRect) {
+      ctx.roundRect(x, y, width, height, radius);
+      return;
+    }
+    // 旧版浏览器没有圆角矩形接口。
+    const r = Math.min(radius, width / 2, height / 2);
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + width, y, x + width, y + height, r);
+    ctx.arcTo(x + width, y + height, x, y + height, r);
+    ctx.arcTo(x, y + height, x, y, r);
+    ctx.arcTo(x, y, x + width, y, r);
+    ctx.closePath();
   }
 
   function gradient(ctx, x, y, endX, endY, stops) {
@@ -227,12 +238,19 @@
     }
   }
 
-  function makeArt(level) {
+  function makeArt(level, portrait) {
     const canvas = document.createElement('canvas');
     canvas.width = w * 2;
     canvas.height = h * 2;
     const ctx = canvas.getContext('2d');
     ctx.scale(2, 2);
+    // 工件竖放时保持山景和花枝朝上，取原画中包含落日或花丛的一段。
+    if (portrait && (level.pattern === 'land' || level.pattern === 'bloom')) {
+      ctx.translate(0, h);
+      ctx.rotate(-Math.PI / 2);
+      ctx.scale(w / h, w / h);
+      ctx.translate(level.pattern === 'land' ? -246 : -173, 0);
+    }
     artwork(ctx, level);
     return canvas;
   }
@@ -342,12 +360,42 @@
     ctx.stroke();
   }
 
-  function bubble(ctx, item) {
+  function bubble(ctx, item, reduced, highlight) {
     const { x, y, r, squeeze, angle, warmth } = item;
     ctx.save();
     ctx.translate(x, y);
+    if (highlight && r <= data.tools.heat.maxRadius) {
+      ctx.beginPath();
+      for (let i = 0; i < 4; i++) {
+        const a = i * Math.PI / 2;
+        ctx.moveTo(Math.cos(a + 0.24) * (r + 6), Math.sin(a + 0.24) * (r + 6));
+        ctx.arc(0, 0, r + 6, a + 0.24, a + 1.33);
+      }
+      ctx.strokeStyle = '#18132899'; ctx.lineWidth = 4; ctx.stroke();
+      ctx.strokeStyle = '#f3ffb9'; ctx.lineWidth = 1.8; ctx.stroke();
+    }
+    if (warmth > 0) {
+      const glow = ctx.createRadialGradient(0, 0, r * 0.5, 0, 0, r + 14);
+      glow.addColorStop(0, '#fff6bc');
+      glow.addColorStop(1, '#ffa95300');
+      ctx.globalAlpha = Math.min(1, warmth * 1.4);
+      ellipse(ctx, 0, 0, r + 14, r + 14, glow);
+      ctx.beginPath(); ctx.arc(0, 0, r + 3, -Math.PI / 2, tau * warmth / data.tools.heat.threshold - Math.PI / 2);
+      ctx.strokeStyle = '#fff6ce'; ctx.lineWidth = 2; ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
+    if (item.rebound && !reduced) {
+      const stretch = 1 + 0.34 * item.rebound ** 2 * Math.cos((1 - item.rebound) * 11);
+      ctx.rotate(item.mergeAngle);
+      ctx.scale(stretch, 1 / stretch);
+      ctx.rotate(-item.mergeAngle);
+    }
     ctx.rotate(angle);
-    ctx.scale(1 - squeeze * 0.48 - warmth * 0.22, 1 + squeeze * 0.46 - warmth * 0.22);
+    const compression = 1 - squeeze * (reduced ? 0.16 : 0.43);
+    const size = 1 - warmth * 0.48;
+    ctx.scale(size * compression, size / compression);
+    // 光源固定在膜面上，转向时只改变气泡轮廓。
+    ctx.rotate(-angle);
     const shadow = ctx.createRadialGradient(1, r * 0.28, r * 0.36, 1, r * 0.28, r * 1.48);
     shadow.addColorStop(0, '#09051b80');
     shadow.addColorStop(1, '#09051b00');
@@ -380,17 +428,37 @@
     ctx.restore();
   }
 
-  function drawTool(ctx, tool, reduced) {
+  function drawTool(ctx, tool, reduced, bubbles, portrait) {
     ctx.save();
     ctx.translate(tool.x, tool.y);
     if (tool.mode === 'heat') {
+      if (portrait) ctx.rotate(-Math.PI / 2);
       const heat = ctx.createRadialGradient(0, 0, 2, 0, 0, 40);
-      heat.addColorStop(0, '#ffcc8142');
+      heat.addColorStop(0, tool.hold >= data.tools.heat.warmup ? '#fff2b34a' : '#ffcc8122');
+      heat.addColorStop(0.73, '#ffb56030');
       heat.addColorStop(1, '#ffcc8100');
       ellipse(ctx, 0, 0, 40, 40, heat);
       ctx.strokeStyle = '#ffd197ca';
+      ctx.lineWidth = 1.6;
       ctx.setLineDash([3, 5]);
+      if (!reduced) ctx.lineDashOffset = -(tool.hold || 0) * 16;
       ctx.beginPath(); ctx.arc(0, 0, 37, 0, tau); ctx.stroke();
+      // 手指会遮住气泡中心，把范围内最接近消散的微泡进度同步到外沿。
+      let warmth = 0;
+      for (const item of bubbles) {
+        if (item.warmth > warmth && Math.hypot(item.x - tool.x, item.y - tool.y) < data.tools.heat.span) {
+          warmth = item.warmth;
+        }
+      }
+      if (warmth > 0) {
+        ctx.setLineDash([]);
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = '#fff1ae';
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.arc(0, 0, 41, -Math.PI / 2, tau * warmth / data.tools.heat.threshold - Math.PI / 2);
+        ctx.stroke();
+      }
       ctx.restore();
       return;
     }
@@ -414,8 +482,76 @@
     ctx.restore();
   }
 
+  function reflection(ctx, effect) {
+    ctx.save();
+    // 沿手指走过的折线留下一条短暂的偏光带，快划也能看清刮过的位置。
+    for (const trail of effect.trails) {
+      ctx.save();
+      ctx.translate(trail.x, trail.y);
+      ctx.rotate(trail.angle);
+      const s = trail.span;
+      ctx.globalAlpha = (1 - trail.age / 0.23) ** 2;
+      ctx.fillStyle = gradient(ctx, 0, -s, 0, s, [[0, '#b4edff00'], [0.18, '#b4edff38'],
+        [0.48, '#fffbe64d'], [0.78, '#ffdfff24'], [1, '#ffdfff00']]);
+      ctx.fillRect(0, -s, trail.distance + 0.35, 2 * s);
+      ctx.restore();
+    }
+    const tip = effect.trails[effect.trails.length - 1];
+    if (tip) {
+      ctx.save();
+      ctx.translate(tip.x, tip.y);
+      ctx.rotate(tip.angle);
+      ctx.translate(tip.distance, 0);
+      ctx.globalAlpha = 1 - tip.age / 0.23;
+      ctx.fillStyle = gradient(ctx, -72, 0, 17, 0, [[0, '#f5edff00'], [0.43, '#9beeff20'],
+        [0.49, '#fff6ffa1'], [0.53, '#ffddf233'], [0.92, '#fffde98a'], [1, '#ffedc600']]);
+      ctx.fillRect(-72, -tip.span, 89, 2 * tip.span);
+      ctx.restore();
+    }
+    if (effect.shine > 0) {
+      ctx.translate((1 - effect.shine) * 850 - 105, 0);
+      ctx.rotate(0.34);
+      ctx.fillStyle = gradient(ctx, -90, 0, 85, 0, [[0, '#ffffff00'], [0.36, '#c4edff3a'],
+        [0.55, '#fff9e7a0'], [0.62, '#ffe1ec36'], [0.76, '#fffbe977'], [1, '#ffffff00']]);
+      ctx.fillRect(-90, -170, 175, 580);
+    }
+    ctx.restore();
+  }
+
+  function burst(ctx, spark) {
+    const t = 1 - spark.life / 0.46;
+    const spread = 1 - (1 - t) ** 3;
+    const pop = spark.type === 'pop';
+    const heat = spark.type === 'heat';
+    const r = spark.r * (heat ? 1.5 - t : 0.7 + spread * 1.25);
+    ctx.save();
+    ctx.translate(spark.x, spark.y);
+    ctx.rotate(spark.angle || 0);
+    ctx.globalAlpha = (1 - t) ** 1.5;
+    ctx.lineCap = 'round';
+    ctx.lineWidth = 2.3 - t * 1.7;
+    ctx.strokeStyle = heat ? '#ffdc97' : pop ? '#fff7d9' : '#cbeeffaa';
+    const pieces = pop ? 7 : 2;
+    for (let i = 0; i < pieces; i++) {
+      const a = i * tau / pieces + spark.y;
+      ctx.beginPath();
+      ctx.arc(0, 0, r, a, a + (1 - t * 0.8) * tau / pieces * 0.78);
+      ctx.stroke();
+    }
+    if (pop || heat) {
+      for (let i = 0; i < 7; i++) {
+        const a = pop ? (i - 3) * 0.48 : i * tau / 7;
+        const reach = r + (8 + i % 3 * 7) * spread;
+        ellipse(ctx, Math.cos(a) * reach, Math.sin(a) * reach, pop ? 3 : 1.8, 1.15,
+          i % 2 ? '#fff8da' : heat ? '#ffb563' : '#b7efff', a);
+      }
+    }
+    ctx.restore();
+  }
+
   function create(canvas) {
     const ctx = canvas.getContext('2d');
+    const base = document.createElement('canvas');
     const mask = document.createElement('canvas');
     const maskContext = mask.getContext('2d');
     let maskPixels;
@@ -427,22 +563,41 @@
 
     function setLevel(next) {
       level = next;
-      source = makeArt(level);
+      source = null;
       previousCells = -1;
     }
 
     function resize() {
       const rect = canvas.getBoundingClientRect();
       const ratio = Math.min(window.devicePixelRatio || 1, 2.5);
+      if (camera && camera.width === rect.width && camera.height === rect.height && camera.ratio === ratio) return false;
       canvas.width = Math.max(1, Math.round(rect.width * ratio));
       canvas.height = Math.max(1, Math.round(rect.height * ratio));
-      const scale = Math.min((rect.width - (rect.width < 490 ? 56 : 136)) / w, (rect.height - 132) / h, 1.24);
-      camera = { ratio, scale, x: (rect.width - w * scale) / 2, y: (rect.height - h * scale) / 2, width: rect.width, height: rect.height };
+      const compact = window.innerWidth <= 540;
+      const portrait = compact && rect.height > rect.width && rect.height >= 368;
+      const scale = portrait ? Math.min((rect.width - 18) / (h + 40), (rect.height - 76) / (w + 38))
+        : Math.min((rect.width - (compact ? 16 : 44)) / (w + 40), (rect.height - (compact ? 76 : 114)) / (h + 38), 1.24);
+      camera = { ratio, scale: Math.max(0.1, scale), portrait, x: rect.width / 2, y: rect.height / 2 + 6,
+        width: rect.width, height: rect.height };
+      source = null;
+      return true;
     }
 
-    function point(clientX, clientY) {
-      const rect = canvas.getBoundingClientRect();
-      return { x: (clientX - rect.left - camera.x) / camera.scale, y: (clientY - rect.top - camera.y) / camera.scale };
+    function direction(x, y) {
+      return camera.portrait ? { x: y, y: -x } : { x, y };
+    }
+
+    function point(clientX, clientY, rect = canvas.getBoundingClientRect()) {
+      const offset = direction(clientX - rect.left - camera.x, clientY - rect.top - camera.y);
+      return { x: w / 2 + offset.x / camera.scale, y: h / 2 + offset.y / camera.scale };
+    }
+
+    function position(paint) {
+      const { ratio, scale, x, y, portrait } = camera;
+      paint.setTransform(ratio, 0, 0, ratio, x * ratio, y * ratio);
+      if (portrait) paint.rotate(Math.PI / 2);
+      paint.scale(scale, scale);
+      paint.translate(-w / 2, -h / 2);
     }
 
     function fog(state) {
@@ -468,76 +623,54 @@
     }
 
     function draw(state, effect) {
-      const { ratio, scale, x, y, width, height } = camera;
-      ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-      ctx.clearRect(0, 0, width, height);
+      // 工件、底图和柔影只在换关或尺寸变化时绘制一次。
+      if (!source) {
+        source = makeArt(level, camera.portrait);
+        base.width = canvas.width;
+        base.height = canvas.height;
+        const paint = base.getContext('2d');
+        position(paint);
+        drawCase(paint, level);
+        drawGlass(paint, source, level);
+      }
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(base, 0, 0);
       ctx.save();
-      ctx.translate(x, y);
-      ctx.scale(scale, scale);
-      drawCase(ctx, level);
-      drawGlass(ctx, source, level);
+      position(ctx);
       rounded(ctx, 0, 0, w, h, data.corner);
       ctx.save();
       ctx.clip();
       if (!state.complete) fog(state);
-      const trail = effect.trail;
-      if (trail && !effect.reduced) {
-        const opacity = Math.max(0, 1 - trail.age / 0.34);
-        ctx.save();
-        ctx.translate(trail.x, trail.y);
-        ctx.rotate(trail.angle + 0.32);
-        ctx.globalAlpha = opacity * 0.51;
-        ctx.fillStyle = gradient(ctx, -52, 0, 9, 0, [[0, '#fff4d600'], [0.58, '#f5e7ff1c'], [0.86, '#fff4e79c'], [1, '#ffffff00']]);
-        ctx.fillRect(-52, -trail.span, 61, trail.span * 2);
-        ctx.restore();
-      }
-      if (effect.shine > 0 && !effect.reduced) {
-        ctx.save();
-        ctx.translate((1 - effect.shine) * 780 - 110, 0);
-        ctx.rotate(0.34);
-        ctx.fillStyle = gradient(ctx, -90, 0, 85, 0, [[0, '#ffffff00'], [0.46, '#fff9db31'], [0.60, '#fff9e7a0'], [1, '#ffffff00']]);
-        ctx.fillRect(-90, -170, 175, 580);
-        ctx.restore();
-      }
-      state.bubbles.forEach(item => bubble(ctx, item));
+      if (!effect.reduced) reflection(ctx, effect);
+      for (const item of state.bubbles) bubble(ctx, item, effect.reduced, state.bubbles.length <= 3);
       ctx.restore();
       drawLip(ctx);
-      for (const spark of effect.sparks) {
-        const progress = effect.reduced ? 0 : 1 - spark.life / 0.46;
-        const r = spark.r * (0.75 + progress * 1.25);
-        ctx.globalAlpha = spark.life / 0.46;
-        ctx.beginPath(); ctx.arc(spark.x, spark.y, r, 0, tau);
-        ctx.lineWidth = 1.2;
-        ctx.strokeStyle = spark.type === 'heat' ? '#ffca8a' : '#fff0cf';
-        ctx.stroke();
-        if (!effect.reduced) {
-          for (let i = 0; i < 6; i++) {
-            const angle = i * tau / 6 + spark.x;
-            ellipse(ctx, spark.x + Math.cos(angle) * (r + 10 * progress), spark.y + Math.sin(angle) * (r + 10 * progress), 1.4, 1.4, '#ffe5b7');
-          }
-        }
-      }
-      ctx.globalAlpha = 1;
-      if (effect.tool) drawTool(ctx, effect.tool, effect.reduced);
+      if (!effect.reduced) for (const spark of effect.sparks) burst(ctx, spark);
+      if (effect.tool) drawTool(ctx, effect.tool, effect.reduced, state.bubbles, camera.portrait);
       ctx.restore();
     }
 
     function exportWork() {
       const picture = document.createElement('canvas');
-      picture.width = 1120;
-      picture.height = 680;
+      picture.width = camera.portrait ? 680 : 1120;
+      picture.height = camera.portrait ? 1120 : 680;
       const paint = picture.getContext('2d');
       paint.scale(2, 2);
+      if (camera.portrait) {
+        paint.translate(340, 0);
+        paint.rotate(Math.PI / 2);
+      }
       paint.fillStyle = '#1c191e';
       paint.fillRect(0, 0, 560, 340);
       paint.translate(20, 20);
       drawCase(paint, level);
-      drawGlass(paint, source, level);
+      drawGlass(paint, source || makeArt(level, camera.portrait), level);
       drawLip(paint);
       return picture.toDataURL('image/png');
     }
 
-    return { setLevel, resize, point, draw, exportWork };
+    return { setLevel, resize, point, direction, draw, exportWork };
   }
 
   return { create, thumbnail };

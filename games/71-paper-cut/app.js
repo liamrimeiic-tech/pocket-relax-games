@@ -133,7 +133,8 @@
 
   function mountPose() {
     const { x, y, side } = windowLayout();
-    return { x: x + side / 2, y: y + side / 2, scale: side * .315 };
+    const span = game.folds === 4 ? .43 : .314;
+    return { x: x + side / 2, y: y + side / 2, scale: side * span };
   }
 
   function makeTexture() {
@@ -146,6 +147,21 @@
       const y = rand() * 160;
       target.fillStyle = index % 3 ? `rgba(96, 13, 12, ${rand() * .15})` : `rgba(255, 175, 115, ${rand() * .16})`;
       target.fillRect(x, y, 1 + rand() * 3, .4 + rand() * .9);
+    }
+    // 细长弯丝混在短纤维里，纹理只生成一次。
+    for (let index = 0; index < 300; index += 1) {
+      const x = rand() * 160;
+      const y = rand() * 160;
+      const angle = rand() * Math.PI * 2;
+      const length = 3 + rand() * 12;
+      const dx = Math.cos(angle) * length;
+      const dy = Math.sin(angle) * length;
+      target.beginPath();
+      target.moveTo(x, y);
+      target.quadraticCurveTo(x + dx * .5 - dy * .14, y + dy * .5 + dx * .14, x + dx, y + dy);
+      target.strokeStyle = index % 3 ? '#ffcf952e' : '#690e1033';
+      target.lineWidth = .4 + rand() * .55;
+      target.stroke();
     }
     for (let index = 0; index < 49; index += 1) {
       const x = rand() * 160;
@@ -258,19 +274,24 @@
     const border = Math.max(15, side * .056);
     const pane = side - border * 2;
     const glass = target.createRadialGradient(centerX - side * .05, centerY + side * .04, side * .03, centerX, centerY, side * .62);
-    glass.addColorStop(0, '#fff5bd');
-    glass.addColorStop(.38, '#fbd58b');
+    glass.addColorStop(0, '#fffbe0');
+    glass.addColorStop(.38, '#ffdf99');
     glass.addColorStop(.74, '#d99650');
     glass.addColorStop(1, '#975230');
     target.fillStyle = glass;
     target.fillRect(x + border, y + border, pane, pane);
+    target.save();
+    target.globalAlpha = .36;
+    target.fillStyle = target.createPattern(surfaces.texture.canvas, 'repeat');
+    target.fillRect(x + border, y + border, pane, pane);
+    target.restore();
     target.strokeStyle = '#321811';
     target.lineWidth = 3;
     target.strokeRect(x + border, y + border, pane, pane);
 
     const left = x + border;
     const top = y + border;
-    const band = pane * .16;
+    const band = pane * .125;
     const bar = pane * .024;
     const rail = (x1, y1, x2, y2, thick = bar) => {
       line(target, x1, y1, x2, y2, '#66351f', thick);
@@ -299,24 +320,34 @@
     target.strokeRect(left + band + 4, top + band + 4, pane - band * 2 - 8, pane - band * 2 - 8);
   }
 
-  function paintMaterial(target, rings, holes, lit = false) {
+  function paintMaterial(target, rings, holes, light = 0) {
     const outline = pathFor(rings);
     const gradient = target.createLinearGradient(0, 0, target.canvas.width / (target === surfaces.paper ? density : 1), target.canvas.height / (target === surfaces.paper ? density : 1));
-    gradient.addColorStop(0, lit ? '#eb563d' : '#df4d35');
-    gradient.addColorStop(.46, lit ? '#c63226' : '#bc3527');
-    gradient.addColorStop(1, lit ? '#a11919' : '#8b221b');
+    gradient.addColorStop(0, '#e84c32');
+    gradient.addColorStop(.46, '#bf3023');
+    gradient.addColorStop(1, '#88181a');
     target.fillStyle = gradient;
     target.fill(outline);
     target.save();
     target.clip(outline);
+    if (light) {
+      const glow = target.createRadialGradient(width * .46, height * .51, 0, width / 2, height / 2, Math.min(width, height) * .34);
+      glow.addColorStop(0, '#ff8153b0');
+      glow.addColorStop(.58, '#fe442e7d');
+      glow.addColorStop(1, '#7c11183b');
+      target.fillStyle = glow;
+      target.globalAlpha = light;
+      target.fillRect(0, 0, width, height);
+      target.globalAlpha = 1;
+    }
     target.fillStyle = target.createPattern(surfaces.texture.canvas, 'repeat');
     target.fill(outline);
-    target.strokeStyle = lit ? '#ffe2a096' : '#f99d744f';
+    target.strokeStyle = light > .5 ? '#ffe2a096' : '#f99d744f';
     target.lineWidth = 1.6;
     target.stroke(outline);
     if (holes.length) {
       const openings = pathFor(holes);
-      target.strokeStyle = lit ? '#7719149d' : '#8a201972';
+      target.strokeStyle = light > .5 ? '#7719149d' : '#8a201972';
       target.lineWidth = 2;
       target.stroke(openings);
       target.globalCompositeOperation = 'destination-out';
@@ -326,12 +357,13 @@
     target.restore();
   }
 
-  function shadowPaper(opacity = 1, offset = 6) {
+  function shadowPaper(opacity = 1, offset = 6, light = 0) {
     ctx.save();
-    ctx.globalAlpha = opacity;
-    ctx.shadowColor = '#471c187c';
+    ctx.globalAlpha = opacity * (1 - light * .065);
+    ctx.shadowColor = light ? '#5c130eb0' : '#471c187c';
+    ctx.shadowOffsetX = light * 1.4 * density;
     ctx.shadowOffsetY = offset * density;
-    ctx.shadowBlur = 12 * density;
+    ctx.shadowBlur = (12 - 8 * light) * density;
     ctx.drawImage(surfaces.paper.canvas, 0, 0, width, height);
     ctx.restore();
   }
@@ -354,7 +386,7 @@
     shadowPaper(opacity, 8);
   }
 
-  function drawStack(visible, from = visible, blend = 1, pose = workPose(visible), oldPose = workPose(from), lit = false, opacity = 1) {
+  function drawStack(visible, from = visible, blend = 1, pose = workPose(visible), oldPose = workPose(from), light = 0, opacity = 1) {
     const moving = from !== visible && blend < 1;
     const full = !moving && visible === game.folds;
     const count = moving ? Math.max(from, visible) : visible;
@@ -372,18 +404,25 @@
       const ring = game.wedge.map(toScreen);
       if (!full) rings.push(ring);
       if (cutouts.length) cutouts.forEach(piece => holes.push(piece.map(toScreen)));
-      edges.push([ring[0], ring[1]]);
+      edges.push([ring[0], ring[index % 2 ? 2 : 1]]);
+      if (!full && index === count - 1) edges.push([ring[0], ring[index % 2 ? 1 : 2]]);
     }
     if (full) rings.push(outlineOf(game.wedge, game.folds, pose));
     const target = surfaces.paper;
     target.clearRect(0, 0, width, height);
-    paintMaterial(target, rings, holes, lit);
-    if (visible > 1 || moving) {
-      target.save();
-      target.globalCompositeOperation = 'source-atop';
-      for (const [a, b] of edges) line(target, a.x, a.y, b.x, b.y, lit ? '#75221930' : '#fac08a60', 1);
-      target.restore();
+    paintMaterial(target, rings, holes, light);
+    // 压痕两侧一明一暗，镂空处不留折线。
+    target.save();
+    target.globalCompositeOperation = 'source-atop';
+    target.globalAlpha = full ? .48 : .88;
+    for (const [a, b] of edges) {
+      const length = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+      const dx = (a.y - b.y) / length;
+      const dy = (b.x - a.x) / length;
+      line(target, a.x, a.y, b.x, b.y, '#650e1642', 4);
+      line(target, a.x + dx, a.y + dy, b.x + dx, b.y + dy, '#ffcd917c', 1.1);
     }
+    target.restore();
     if (!moving && visible === 1 && game.phase === 'cut' && pointer?.points) {
       const points = pointer.points.map(point => project(point, pose));
       target.save();
@@ -403,7 +442,7 @@
       }
       target.restore();
     }
-    shadowPaper(opacity, lit ? 2 : 6);
+    shadowPaper(opacity, 6 - light * 3.5, light);
     return rings;
   }
 
@@ -464,12 +503,50 @@
     ctx.restore();
   }
 
+  function drawLoupe(point) {
+    // 只偏移观察窗，不偏移剪口。靠近上沿时让观察窗滑向侧面。
+    if (point.x < 0 || point.y < 0 || point.x > width || point.y > height) return;
+    const radius = 34;
+    const side = clamp((122 - point.y) / 78);
+    if (point.x < 115) pointer.side = 1;
+    else if (point.x > width - 115) pointer.side = -1;
+    const x = Math.max(40, Math.min(width - 40, point.x + pointer.side * 84 * side));
+    const y = Math.max(40, Math.min(height - 40, point.y - 82 * (1 - side)));
+    const span = radius / 1.8;
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(x, y, radius, 0, Math.PI * 2);
+    ctx.clip();
+    ctx.drawImage(canvas, (point.x - span) * density, (point.y - span) * density,
+      span * 2 * density, span * 2 * density, x - radius, y - radius, radius * 2, radius * 2);
+    ctx.restore();
+    ctx.save();
+    ctx.strokeStyle = '#512619';
+    ctx.lineWidth = 4;
+    ctx.stroke();
+    ctx.strokeStyle = '#ffe5af';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(x, y, pointer.points ? pointer.radius * pointer.pose.scale * 1.8 : 5, 0, Math.PI * 2);
+    ctx.strokeStyle = '#461f1a';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    ctx.strokeStyle = '#fff4ce';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.restore();
+  }
+
   function paintDust(time) {
-    for (const chip of dust) {
+    for (let index = dust.length - 1; index >= 0; index -= 1) {
+      const chip = dust[index];
       const age = clamp((time - chip.start) / chip.life);
-      const x = chip.x + chip.dx * ease(age);
-      const y = chip.y + chip.dy * age * age;
+      if (age >= 1) { dust.splice(index, 1); continue; }
+      const x = chip.x + chip.dx * age * (2 - age);
+      const y = chip.y + chip.dy * age * age - chip.lift * 4 * age * (1 - age);
       ctx.save();
+      ctx.globalAlpha = 1 - ease(clamp((age - .55) / .45));
       ctx.translate(x, y);
       ctx.rotate(chip.angle * age);
       ctx.scale(chip.size * (.3 + .7 * Math.abs(Math.cos(age * 9))), chip.size);
@@ -494,12 +571,10 @@
       ctx.drawImage(surfaces.window.canvas, 0, 0, width, height);
       ctx.globalAlpha = 1;
     }
-    if (game.phase !== 'unfold' && game.phase !== 'mounted') paintDust(time);
-
     if (active?.kind === 'fold') {
       const blend = ease(ratio);
       if (active.from === game.folds && ratio < .28) drawSquare(1 - ratio / .28);
-      drawStack(active.to, active.from, blend, workPose(active.to), workPose(active.from), false, active.from === game.folds ? clamp(ratio / .24) : 1);
+      drawStack(active.to, active.from, blend, workPose(active.to), workPose(active.from), 0, active.from === game.folds ? clamp(ratio / .24) : 1);
     } else if (active?.kind === 'unfold') {
       const order = game.steps.slice().reverse();
       const progress = ratio * (order.length - 1);
@@ -508,13 +583,13 @@
         active.layer = index;
         audio.play('unfold');
       }
-      drawStack(order[index + 1], order[index], ease(progress - index));
+      drawStack(order[index + 1], order[index], .5 - .5 * Math.cos(Math.PI * (progress - index)));
     } else if (active?.kind === 'mount') {
       const start = workPose(game.folds);
       const end = mountPose();
-      drawStack(game.folds, game.folds, 1, { x: lerp(start.x, end.x, windowFade), y: lerp(start.y, end.y, windowFade), scale: lerp(start.scale, end.scale, windowFade) }, start, true);
+      drawStack(game.folds, game.folds, 1, { x: lerp(start.x, end.x, windowFade), y: lerp(start.y, end.y, windowFade), scale: lerp(start.scale, end.scale, windowFade) }, start, windowFade);
     } else if (game.phase === 'mounted') {
-      drawStack(game.folds, game.folds, 1, mountPose(), mountPose(), true);
+      drawStack(game.folds, game.folds, 1, mountPose(), mountPose(), 1);
     } else if (game.phase === 'fold' && game.foldIndex === 0) {
       drawSquare();
     } else {
@@ -531,6 +606,8 @@
 
     if (game.phase === 'cut' && !animation) {
       const cursor = hover || (focusPoint && project(focusPoint, workPose(1)));
+      if (pointer?.touch && cursor) drawLoupe(cursor);
+      paintDust(time);
       if (cursor) {
         const bite = quietMotion() ? .1 : lerp(.025, .24, clamp((time - snipAt) / 160));
         scissors(cursor.x + 15, cursor.y + 15, .64, bite, -.70);
@@ -545,11 +622,11 @@
 
     if (active && ratio >= 1) {
       animation = null;
-      if (active.kind === 'unfold') animate('mount', 630);
+      if (active.kind === 'unfold') animate('mount', 740);
       else if (active.kind === 'mount') finish(true);
       else refresh();
       invalidate();
-    } else if (active || dust.some(chip => time - chip.start < chip.life) || (!quietMotion() && hover && time - snipAt < 165)) invalidate();
+    } else if (active || dust.length || (!quietMotion() && hover && time - snipAt < 165)) invalidate();
   }
 
   function invalidate() {
@@ -564,9 +641,12 @@
   function resize() {
     const rect = canvas.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
+    const ratio = Math.min(2, window.devicePixelRatio || 1);
+    if (width === rect.width && height === rect.height && density === ratio) return;
+    clearPointer();
     width = rect.width;
     height = rect.height;
-    density = Math.min(2, window.devicePixelRatio || 1);
+    density = ratio;
     for (const target of [ctx, surfaces.desk, surfaces.window, surfaces.paper]) {
       target.canvas.width = Math.round(width * density);
       target.canvas.height = Math.round(height * density);
@@ -675,15 +755,15 @@
       hint.textContent = '点红纸或按按钮，将纸收成一个小扇角。';
     } else if (phase === 'cut') {
       material = '银剪裁纹';
-      count = isFree ? `${game.history.length} 剪` : `${game.finishedGuides.size} / ${game.guides.length} 齐`;
+      count = isFree ? `${game.history.length} 剪` : `已剪 ${game.finishedGuides.size} / ${game.guides.length}`;
       advance.textContent = '展开贴窗';
       advance.disabled = busy || !game.canUnfold;
       if (isFree) {
         status.textContent = game.paper.length ? '照自己的心意剪' : '纸片已剪空';
-        hint.textContent = game.paper.length ? '轻点打孔，按住划出镂空线。每一剪都能撤销。' : '按「撤销」恢复上一剪，再接着剪。';
+        hint.textContent = game.paper.length ? '轻点打孔，拖动剪线。松手算一剪，可整笔撤销。' : '按「撤销」恢复上一剪，再接着剪。';
       } else {
         status.textContent = game.canUnfold ? '纹样已剪齐' : '循着铅笔纹样下剪';
-        hint.textContent = '轻点或划过浅色纹样。剪下一处也可用按钮完成。';
+        hint.textContent = game.canUnfold ? '点「展开贴窗」赏花，贴好后自动入册。' : '轻点或划过浅色纹样，也可以点「剪下一处」。';
       }
     } else if (phase === 'unfold') {
       material = '开纸贴窗';
@@ -694,11 +774,15 @@
       hint.textContent = '窗灯会从剪开的地方透出来。';
     } else {
       material = '木窗灯影';
-      count = isFree ? '自由成作' : '已入册';
-      advance.textContent = isFree ? '剪一幅新的' : '下一幅';
+      const collected = completed.size === levels.length;
+      const last = number === levels.length - 1;
+      count = isFree ? '已贴窗' : `已入册 · ${completed.size} / ${levels.length}`;
+      advance.textContent = isFree ? '剪一幅新的' : last && collected ? '自由剪纸' : '下一幅';
       restart.hidden = isFree;
-      status.textContent = isFree ? '你的窗花贴好了' : `${level.title}已入册`;
-      hint.textContent = isFree ? '可以再取一张纸，换一种折法。' : '你可以继续剪下一幅，或用图录重看任意委托。';
+      status.textContent = isFree ? '你的窗花贴好了' : `《${level.title}》已入册`;
+      hint.textContent = isFree ? '可以再取一张纸，换一种折法。' : collected
+        ? '二十幅窗花已集齐！可在图录重赏，或自由剪纸。'
+        : `还差 ${levels.length - completed.size} 幅集齐图录，可在图录中重赏作品。`;
     }
     byId('stage-label').textContent = material;
     byId('stage-counter').textContent = count;
@@ -708,8 +792,6 @@
     if (game?.phase === 'unfold') finish(false);
     animation = null;
     clearPointer();
-    hover = null;
-    focusPoint = null;
     dust.length = 0;
     if (reset || !sessions.has(level.id)) sessions.set(level.id, new Workshop(level, folds));
     game = sessions.get(level.id);
@@ -735,6 +817,7 @@
 
   function go() {
     if (animation) return;
+    clearPointer();
     audio.wake();
     if (game.phase === 'fold') {
       const from = game.visible;
@@ -742,13 +825,11 @@
       audio.play('fold');
       if (!quietMotion()) animate('fold', 430, { from, to: game.visible });
     } else if (game.phase === 'cut' && game.unfold()) {
-      clearPointer();
-      hover = null;
       dust.length = 0;
       if (quietMotion()) {
         audio.play('unfold');
         finish(true);
-      } else animate('unfold', 430 * (game.steps.length - 1));
+      } else animate('unfold', 520 * (game.steps.length - 1));
     } else if (game.phase === 'mounted') {
       const index = levels.indexOf(game.level);
       if (index === -1) choose(free, true, false, game.folds);
@@ -774,8 +855,17 @@
       dust.push({
         entry: change, x: origin.x, y: origin.y, start: now, path: pathFor([shape]), size: .5 + Math.random() * .27,
         dx: (origin.x < width / 2 ? -1 : 1) * (13 + Math.random() * 37), dy: Math.max(13, Math.min(height - origin.y - 10, 21 + Math.random() * 42)),
-        color: index % 2 ? '#b33025' : '#ca402c', life: 360 + Math.random() * 180, angle: (Math.random() - .5) * 6
+        color: index % 2 ? '#b33025' : '#ca402c', lift: 12, life: 420 + Math.random() * 180, angle: (Math.random() - .5) * 6
       });
+      for (const side of [-1, 1]) {
+        dust.push({
+          entry: change, x: origin.x, y: origin.y, start: now,
+          path: pathFor([[{ x: -2, y: 1 }, { x: 1, y: -3 }, { x: 2, y: 2 }]]),
+          size: .6 + Math.random(), dx: side * (10 + Math.random() * 23), dy: 15 + Math.random() * 25,
+          color: side > 0 ? '#a7201b' : '#f27840', lift: 12 + Math.random() * 12,
+          life: 300 + Math.random() * 150, angle: side * 9
+        });
+      }
     });
     if (dust.length > 36) dust.splice(0, dust.length - 36);
     snipAt = now;
@@ -786,12 +876,14 @@
 
   function undoCut() {
     if (animation) return;
+    clearPointer();
     const change = game.undo();
     if (!change) return;
     audio.wake();
     audio.play('undo');
-    const dustIndex = dust.findIndex(chip => chip.entry === change);
-    if (dustIndex >= 0) dust.splice(dustIndex, 1);
+    for (let i = dust.length - 1; i >= 0; i -= 1) {
+      if (dust[i].entry === change) dust.splice(i, 1);
+    }
     if (game.level.id === 'free') showSpecimen();
     refresh();
     invalidate();
@@ -799,79 +891,112 @@
 
   function nextCut() {
     if (animation || game.phase !== 'cut') return;
+    clearPointer();
     audio.wake();
     const guide = game.guides.find(item => !game.finishedGuides.has(item.id));
     const change = guide && game.cutGuide(guide.id);
     if (change) feedback([change]);
   }
 
-  function canvasPoint(event) {
-    const rect = canvas.getBoundingClientRect();
-    return { x: event.clientX - rect.left, y: event.clientY - rect.top };
+  function canvasPoint(event, rect = canvas.getBoundingClientRect()) {
+    return { x: (event.clientX - rect.left) * width / rect.width, y: (event.clientY - rect.top) * height / rect.height };
   }
 
   function clearPointer() {
     const id = pointer?.id;
     pointer = null;
-    if (id != null && canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id);
-  }
-
-  function movePointer(event) {
-    const point = canvasPoint(event);
-    if (game.phase !== 'cut' || animation) return;
-    if (pointer && pointer.id !== event.pointerId) return;
-    if (event.pointerType === 'mouse' || pointer) hover = point;
-    if (pointer) {
-      const current = unproject(point, pointer.pose);
-      if (pointer.points) {
-        const last = pointer.points.at(-1);
-        if (Math.hypot(current.x - last.x, current.y - last.y) * pointer.pose.scale >= 3) pointer.points.push(current);
-      } else feedback(game.cutAlong(pointer.last, current));
-      pointer.last = current;
-    }
+    hover = null;
+    focusPoint = null;
+    try {
+      if (id != null && canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id);
+    } catch { /* 系统手势可能已经收回指针。 */ }
     invalidate();
   }
 
-  canvas.addEventListener('pointerdown', event => {
-    if (event.button !== 0 || pointer || animation) return;
-    if (game.phase === 'fold') {
-      go();
+  function movePointer(event) {
+    if (pointer && pointer.id !== event.pointerId) return;
+    if (pointer?.fold) {
+      if (Math.hypot(event.clientX - pointer.x, event.clientY - pointer.y) > 10) clearPointer();
       return;
     }
-    if (game.phase !== 'cut') return;
+    if (game.phase !== 'cut' || animation) return;
+    if (!pointer) {
+      if (event.pointerType === 'mouse') { hover = canvasPoint(event); invalidate(); }
+      return;
+    }
+    const rect = canvas.getBoundingClientRect();
+    const changes = [];
+    const samples = event.getCoalescedEvents?.() || [];
+    for (const sample of [...samples, event]) {
+      hover = canvasPoint(sample, rect);
+      const current = unproject(hover, pointer.pose);
+      const last = pointer.last;
+      const travel = Math.hypot(current.x - last.x, current.y - last.y) * pointer.pose.scale;
+      // 轻点时滤掉指腹抖动，抬手补齐末段，但不在原地重复落剪。
+      const threshold = pointer.touch && !pointer.moved ? 4 : event.type === 'pointerup' ? .5 : 2;
+      if (travel < threshold) continue;
+      if (pointer.points) pointer.points.push(current);
+      else changes.push(...game.cutAlong(last, current, pointer.tolerance));
+      pointer.moved = true;
+      pointer.last = current;
+    }
+    feedback(changes);
+    invalidate();
+  }
+
+  // 在原生手势内解锁音频。部分设备要等手指抬起才允许播放。
+  document.addEventListener('pointerdown', audio.wake, { capture: true, passive: true });
+  document.addEventListener('touchend', audio.wake, { capture: true, passive: true });
+  canvas.addEventListener('contextmenu', event => event.preventDefault());
+  canvas.addEventListener('pointerdown', event => {
+    if (event.button !== 0 || event.isPrimary === false || pointer || animation) return;
+    if (game.phase !== 'fold' && game.phase !== 'cut') return;
+    try { canvas.setPointerCapture(event.pointerId); }
+    catch { return; }
+    if (game.phase === 'fold') {
+      pointer = { id: event.pointerId, fold: true, x: event.clientX, y: event.clientY };
+      return;
+    }
     event.preventDefault();
-    audio.wake();
-    canvas.setPointerCapture(event.pointerId);
     const pose = workPose(1);
     const position = canvasPoint(event);
     const point = unproject(position, pose);
+    const touch = event.pointerType === 'touch';
     focusPoint = null;
     hover = position;
-    pointer = { id: event.pointerId, last: point, pose, radius: Math.max(.025, 6.2 / pose.scale) };
+    pointer = { id: event.pointerId, last: point, pose, touch, side: position.x < width / 2 ? 1 : -1, tolerance: (touch ? 8 : 2) / pose.scale,
+      radius: Math.max(.025, 6.2 / pose.scale) };
     if (game.level.id === 'free') pointer.points = [point];
-    else feedback(game.cutAlong(point, point, (event.pointerType === 'touch' ? 10 : 4) / pose.scale));
+    else feedback(game.cutAlong(point, point, (touch ? 14 : 4) / pose.scale));
     invalidate();
   });
   canvas.addEventListener('pointermove', movePointer);
   canvas.addEventListener('pointerup', event => {
     if (pointer?.id !== event.pointerId) return;
     movePointer(event);
-    const change = pointer.points && game.cutStroke(pointer.points, pointer.radius);
+    if (!pointer) return;
+    if (pointer.fold) { go(); return; }
+    const change = pointer.points && game.cutStroke(pointer.points, pointer.radius, (pointer.touch ? .7 : .35) / pointer.pose.scale);
     clearPointer();
-    if (event.pointerType !== 'mouse') hover = null;
+    if (event.pointerType === 'mouse') hover = canvasPoint(event);
     if (change) feedback([change]);
-    invalidate();
   });
-  for (const type of ['pointercancel', 'lostpointercapture', 'pointerleave']) {
+  for (const type of ['pointercancel', 'lostpointercapture']) {
     canvas.addEventListener(type, event => {
-      if (type !== 'pointerleave' && pointer?.id === event.pointerId) clearPointer();
-      if (!pointer) hover = null;
-      invalidate();
+      if (pointer?.id === event.pointerId) clearPointer();
     });
   }
+  canvas.addEventListener('pointerleave', () => {
+    if (!pointer) { hover = null; invalidate(); }
+  });
+  window.addEventListener('blur', clearPointer);
+  window.addEventListener('pagehide', clearPointer);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) clearPointer();
+  });
 
   canvas.addEventListener('keydown', event => {
-    if (animation) return;
+    if (animation || pointer) return;
     const action = event.key === 'Enter' || event.key === ' ';
     const directions = { ArrowUp: [0, -.04], ArrowDown: [0, .04], ArrowLeft: [-.04, 0], ArrowRight: [.04, 0] };
     if (action && game.phase === 'fold') go();
@@ -893,7 +1018,7 @@
     } else return;
     event.preventDefault();
   });
-  canvas.addEventListener('blur', () => { focusPoint = null; invalidate(); });
+  canvas.addEventListener('blur', clearPointer);
 
   advance.addEventListener('click', go);
   guided.addEventListener('click', nextCut);

@@ -77,12 +77,15 @@
   function spiral(ctx, x, y, radius, color, rotation, finish) {
     ctx.save()
     ctx.translate(x, y)
-    ctx.rotate(rotation)
     ctx.scale(1, .88)
-    ctx.shadowColor = '#32231946'
-    ctx.shadowBlur = radius * .23
-    ctx.shadowOffsetY = radius * .2
-    ctx.fillStyle = color
+    ctx.shadowColor = '#2b182279'
+    ctx.shadowBlur = radius * .32
+    ctx.shadowOffsetY = radius * .26
+    const glaze = ctx.createRadialGradient(-radius * .3, -radius * .46, 0, 0, 0, radius)
+    glaze.addColorStop(0, tone(color, finish.shine, .68))
+    glaze.addColorStop(.58, color)
+    glaze.addColorStop(1, tone(color, '#331c28', .38))
+    ctx.fillStyle = glaze
     ctx.beginPath()
     ctx.arc(0, 0, radius, 0, TAU)
     ctx.fill()
@@ -90,6 +93,7 @@
     ctx.strokeStyle = finish.rim
     ctx.lineWidth = Math.max(.7, radius * .075)
     ctx.stroke()
+    ctx.rotate(rotation)
     const end = TAU * 2.66
     function winding(offset) {
       ctx.beginPath()
@@ -108,11 +112,9 @@
     ctx.restore()
   }
 
-  function blade(ctx, x, y, tile, dir) {
+  function blade(ctx, tile, pressure) {
     ctx.save()
-    ctx.translate(x, y)
-    if (dir === 'v') ctx.rotate(Math.PI / 2)
-    ctx.scale(tile, tile)
+    ctx.scale(tile * (1 - .12 * pressure), tile * (1 + .07 * pressure))
     ctx.shadowColor = '#29372c58'
     ctx.shadowBlur = 5
     ctx.shadowOffsetY = 3
@@ -142,6 +144,7 @@
     let state
     let level
     let preview
+    let pressed
     let active
     let finish = FINISHES.wood
 
@@ -150,18 +153,18 @@
       return [cell % state.size * tile, Math.floor(cell / state.size) * tile]
     }
 
-    function draw(cover = [], color) {
+    function draw(board = state) {
       const tile = surface / state.size
       ctx.fillStyle = finish.base
       ctx.fillRect(0, 0, surface, surface)
       for (let cell = 0; cell < state.top.length; cell++) {
         const [x, y] = corner(cell)
-        const paint = Engine.colorAt(state, cell)
+        const paint = Engine.colorAt(board, cell)
         if (paint >= 0) {
           ctx.fillStyle = level.palette[paint]
           ctx.fillRect(Math.floor(x), Math.floor(y), Math.ceil(x + tile) - Math.floor(x),
             Math.ceil(y + tile) - Math.floor(y))
-          if (state.top[cell] < 0) {
+          if (board.top[cell] < 0) {
             ctx.fillStyle = '#fff4d929'
             ctx.fillRect(Math.floor(x), Math.floor(y), Math.ceil(tile), Math.ceil(tile))
           }
@@ -175,14 +178,6 @@
           }
           ctx.fillStyle = finish.dot
           ctx.fillRect(x + tile / 2 - 1, y + tile / 2 - 1, 2, 2)
-        }
-      }
-      if (cover.length) {
-        ctx.fillStyle = color
-        for (const cell of cover) {
-          const [x, y] = corner(cell)
-          ctx.fillRect(Math.floor(x), Math.floor(y), Math.ceil(x + tile) - Math.floor(x),
-            Math.ceil(y + tile) - Math.floor(y))
         }
       }
     }
@@ -200,7 +195,7 @@
       const ex = horizontal ? lastX + tile * .88 : lastX + inset
       const ey = horizontal ? lastY + inset : lastY + tile * .88
       ctx.save()
-      ctx.fillStyle = '#fffbe65c'
+      ctx.fillStyle = pressed ? '#fffbe695' : '#fffbe65c'
       for (const cell of cells) {
         const [cx, cy] = corner(cell)
         ctx.fillRect(cx, cy, tile, tile)
@@ -225,10 +220,32 @@
         ctx.fillStyle = '#fffdf4'
         ctx.fill()
       }
+      // 刀线两侧都能起铲，箭头落在彩条中央，避免被画框裁掉。
+      ctx.translate((x + lastX + tile) / 2, (y + lastY + tile) / 2)
+      if (!horizontal) ctx.rotate(Math.PI / 2)
+      const span = cells.length === 1 ? tile * .44 : tile * .84
+      ctx.fillStyle = '#17392ee6'
+      ctx.beginPath()
+      ctx.roundRect(-span, -tile * .29, span * 2, tile * .58, tile * .29)
+      ctx.fill()
+      ctx.strokeStyle = '#fffdf4'
+      ctx.lineWidth = tile * .07
+      ctx.lineJoin = 'round'
+      ctx.beginPath()
+      for (const sign of [-1, 1]) {
+        const tip = sign * (span - tile * .16)
+        ctx.moveTo(0, 0)
+        ctx.lineTo(tip, 0)
+        ctx.moveTo(tip - sign * tile * .14, -tile * .13)
+        ctx.lineTo(tip, 0)
+        ctx.lineTo(tip - sign * tile * .14, tile * .13)
+      }
+      ctx.stroke()
       ctx.restore()
     }
 
     function show(board, artwork, line) {
+      pressed = null
       state = board
       level = artwork
       preview = line
@@ -244,7 +261,7 @@
     }
 
     function particles(cells, t) {
-      if (t <= 0 || t >= 1) return
+      if (motion.matches || t <= 0 || t >= 1) return
       const tile = surface / state.size
       ctx.save()
       ctx.globalAlpha = 1 - t
@@ -262,6 +279,73 @@
         }
       })
       ctx.restore()
+    }
+
+    function flecks(tile, sweep, color) {
+      const shades = [color, tone(color, finish.shine, .65), tone(color, '#40231b', .32)]
+      ctx.save()
+      ctx.scale(tile, tile)
+      for (let i = 0; i < 14; i++) {
+        const t = (sweep * 3 + i * .37) % 1
+        const x = .12 - t * (.55 + (i % 4) * .23)
+        const y = (i % 2 ? 1 : -1) * (.26 + t * (.56 + (i % 3) * .21))
+        ctx.globalAlpha = (1 - t * t) * Math.min(1, sweep * 18)
+        ctx.fillStyle = shades[i % 3]
+        path(ctx, [x, y, x + .16, y - .09, x + .095, y + .07])
+        ctx.fill()
+      }
+      ctx.restore()
+    }
+
+    // 预览与松手后的收卷共用同一段刀程。局部横轴始终指向推铲方向。
+    function sweepStrip(line, fraction, reverse, color) {
+      const { cells, dir } = line
+      const tile = surface / state.size
+      const [x, y] = corner(reverse ? cells.at(-1) : cells[0])
+      const length = cells.length * tile
+      const edge = mix(tile * .38, length, fraction)
+      const pressure = Math.sin(Math.PI * fraction)
+      const radius = tile * (.22 + .34 * Math.sqrt(fraction))
+      ctx.save()
+      ctx.translate(x + tile / 2, y + tile / 2)
+      if (dir === 'v') ctx.rotate(Math.PI / 2)
+      if (reverse) ctx.scale(-1, 1)
+      ctx.translate(-tile / 2, 0)
+      ctx.fillStyle = color
+      ctx.fillRect(edge, -tile / 2, length - edge, tile)
+      ctx.translate(edge, 0)
+      const lip = ctx.createLinearGradient(-tile * .12, 0, tile * .76, 0)
+      lip.addColorStop(0, '#26132100')
+      lip.addColorStop(.19, '#26132188')
+      lip.addColorStop(.52, finish.rim)
+      lip.addColorStop(1, '#fffbee00')
+      ctx.fillStyle = lip
+      ctx.fillRect(-tile * .12, -tile / 2, Math.min(length - edge + tile * .12, tile * .88), tile)
+      blade(ctx, tile, pressure)
+      flecks(tile, fraction, color)
+      const center = Math.min(radius * .68, length - edge - radius * .62)
+      ctx.scale(1 - pressure * .11, 1 + pressure * .09)
+      spiral(ctx, center, 0, radius, color, fraction * TAU * 1.6, finish)
+      ctx.restore()
+    }
+
+    function press(line) {
+      preview = line
+      const under = Engine.makeBoard(state)
+      Engine.lift(under, line.cells)
+      pressed = { under, color: level.palette[Engine.colorAt(state, line.cells[0])] }
+      push({ fraction: 0, reverse: false })
+    }
+
+    function push({ fraction, reverse }) {
+      if (!pressed) return
+      if (motion.matches || fraction === 0) {
+        draw()
+        drawPreview()
+        return
+      }
+      draw(pressed.under)
+      sweepStrip(preview, fraction, reverse, pressed.color)
     }
 
     function cancel() {
@@ -294,12 +378,18 @@
       })
     }
 
-    function cut(result, target, speed, suction = false) {
-      const { cells, dir, thawed } = result
+    function cut(result, target, speed, suction = false, stroke = null) {
+      preview = pressed = null
+      const { cells, thawed } = result
       const color = level.palette[result.color]
       const tile = surface / state.size
-      const [firstX, firstY] = corner(cells[0])
-      const [lastX, lastY] = corner(cells.at(-1))
+      const reverse = stroke?.reverse ?? false
+      const start = stroke?.fraction ?? 0
+      const [lastX, lastY] = corner(reverse ? cells[0] : cells.at(-1))
+      if (motion.matches) {
+        draw()
+        return Promise.resolve(true)
+      }
       const roll = doc.createElement('canvas')
       roll.className = 'flying-roll'
       roll.width = roll.height = 116
@@ -308,18 +398,16 @@
       doc.body.append(roll)
       const rollCtx = roll.getContext('2d')
       const radius = clamp(8 + Math.sqrt(cells.length) * 3.6, 12, 25)
-      const duration = (motion.matches ? 245 : 530 + Math.min(cells.length, 16) * 12) / speed
+      const duration = (530 + Math.min(cells.length, 16) * 12) / speed
+      const offset = start * .51
 
-      return motionRun(duration, t => {
-        const sweep = clamp(t / .51)
-        draw(suction ? [] : cells.slice(Math.floor(sweep * cells.length)), color)
+      return motionRun(duration * (1 - offset), elapsed => {
+        const t = mix(offset, 1, elapsed)
+        draw()
+        if (motion.matches) { roll.hidden = true; return }
         particles(thawed, (t - .23) / .67)
         if (t < .51 && !suction) {
-          const x = mix(firstX, lastX, sweep) + tile * (dir === 'h' ? .14 + .60 * sweep : .5)
-          const y = mix(firstY, lastY, sweep) + tile * (dir === 'v' ? .14 + .60 * sweep : .5)
-          blade(ctx, x, y, tile, dir)
-          spiral(ctx, x + (dir === 'h' ? tile * .21 : 0), y + (dir === 'v' ? tile * .21 : 0),
-            mix(5, radius, sweep), color, sweep * TAU * 1.6, finish)
+          sweepStrip(result, t / .51, reverse, color)
         }
         if (t >= .51) {
           const boardBox = canvas.getBoundingClientRect()
@@ -330,9 +418,9 @@
           const sy = boardBox.top + (lastY + tile * .5) / surface * boardBox.height
           const ex = slotBox.left + slotBox.width / 2
           const ey = slotBox.top + slotBox.height / 2
-          const arc = (motion.matches ? 0 : 58) * 4 * phase * (1 - phase)
-          const bounce = motion.matches ? 0 : 13 * Math.sin(impact * Math.PI) * (1 - impact)
-          const squash = motion.matches ? 0 : Math.sin(impact * Math.PI * 2) * .21
+          const arc = 58 * 4 * phase * (1 - phase)
+          const bounce = 13 * Math.sin(impact * Math.PI) * (1 - impact)
+          const squash = Math.sin(impact * Math.PI * 2) * .21
           roll.hidden = false
           roll.style.transform = 'translate(' + (mix(sx, ex, phase) - 29) + 'px,' +
             (mix(sy, ey, phase) - arc - bounce - 29) + 'px) scale(' +
@@ -350,7 +438,7 @@
       })
     }
 
-    return { show, setTheme, cut, breakIce, cancel }
+    return { show, setTheme, press, push, cut, breakIce, cancel }
   }
 
   return { create, thumbnail }

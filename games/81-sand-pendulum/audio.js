@@ -2,18 +2,36 @@
   'use strict';
 
   function create() {
-    const AudioContext = root.AudioContext || root.webkitAudioContext;
     let context;
     let output;
     let noiseBuffer;
     let sandFilter;
     let sandGain;
+    let loop;
     let muted = false;
+    let paused = false;
+    let disabled = false;
 
-    function unlock() {
-      if (!AudioContext || muted) return;
-      if (!context) {
+    // 音频设备不可用时，绘沙和存档照常运行。
+    function safely(action) {
+      return (...args) => {
+        if (disabled) return;
+        try {
+          action(...args);
+        } catch {
+          disabled = true;
+          try { context?.close()?.catch(() => {}); } catch {}
+        }
+      };
+    }
+
+    const unlock = safely((restore = false) => {
+      if (muted || paused) return;
+      if (!context || context.state === 'closed') {
+        const AudioContext = root.AudioContext || root.webkitAudioContext;
+        if (!AudioContext) return;
         context = new AudioContext();
+        loop = null;
         output = context.createGain();
         output.gain.value = 0.65;
         output.connect(context.destination);
@@ -21,35 +39,81 @@
         const data = noiseBuffer.getChannelData(0);
         for (let index = 0; index < data.length; index++) data[index] = Math.random() * 2 - 1;
 
-        const grains = context.createBufferSource();
-        grains.buffer = noiseBuffer;
-        grains.loop = true;
         sandFilter = context.createBiquadFilter();
         sandFilter.type = 'bandpass';
         sandFilter.frequency.value = 1800;
         sandFilter.Q.value = 0.63;
         sandGain = context.createGain();
         sandGain.gain.value = 0;
-        grains.connect(sandFilter).connect(sandGain).connect(output);
-        grains.start();
+        sandFilter.connect(sandGain).connect(output);
       }
-      if (context.state === 'suspended' || context.state === 'interrupted') {
-        context.resume().catch(() => {});
+      if (restore || context.state === 'suspended' || context.state === 'interrupted') {
+        // 恢复被系统拒绝时，下次真实触控仍可重试。
+        try { context.resume()?.catch(() => {}); } catch {}
       }
-    }
+    });
 
-    function mute(value) {
-      muted = value;
-      if (output) output.gain.setTargetAtTime(muted ? 0 : 0.65, context.currentTime, 0.025);
-    }
-
-    function sand(flow, speed) {
-      if (!context) return;
+    function silence() {
+      if (!context || context.state === 'closed') return;
       const now = context.currentTime;
+      output.gain.cancelScheduledValues(now);
+      output.gain.setValueAtTime(0, now);
+      sandGain.gain.cancelScheduledValues(now);
+      sandGain.gain.setValueAtTime(0, now);
+      if (loop) {
+        loop.stop();
+        loop = null;
+      }
+      // 断开尚未结束的短音，返回页面时不续播旧的定格声。
+      output.disconnect();
+      sandGain.disconnect();
+      output = context.createGain();
+      output.gain.value = 0;
+      output.connect(context.destination);
+      sandGain.connect(output);
+      try { context.suspend()?.catch(() => {}); } catch {}
+    }
+
+    function syncOutput() {
+      if (muted || paused) return silence();
+      if (context) {
+        unlock(true);
+        output.gain.setTargetAtTime(0.65, context.currentTime, 0.025);
+      }
+    }
+
+    const mute = safely((value) => {
+      muted = value;
+      syncOutput();
+    });
+
+    const pause = safely((value) => {
+      paused = value;
+      syncOutput();
+    });
+
+    const sand = safely((flow, speed) => {
+      if (!context || muted || paused || context.state !== 'running') return;
+      const now = context.currentTime;
+      if (flow <= 0) {
+        if (loop) {
+          sandGain.gain.setTargetAtTime(0, now, 0.018);
+          loop.stop(now + 0.1);
+          loop = null;
+        }
+        return;
+      }
+      if (!loop) {
+        loop = context.createBufferSource();
+        loop.buffer = noiseBuffer;
+        loop.loop = true;
+        loop.connect(sandFilter);
+        loop.start();
+      }
       const velocity = Math.min(3.5, speed);
       sandFilter.frequency.setTargetAtTime(1150 + velocity * 790, now, 0.05);
-      sandGain.gain.setTargetAtTime(flow > 0 ? flow * (0.013 + velocity * 0.004) : 0, now, 0.04);
-    }
+      sandGain.gain.setTargetAtTime(flow * (0.013 + velocity * 0.004), now, 0.04);
+    });
 
     function noise(length, startFrequency, endFrequency, volume) {
       const now = context.currentTime;
@@ -82,8 +146,9 @@
       oscillator.stop(start + length);
     }
 
-    function play(event) {
-      if (!context || muted) return;
+    const play = safely((event) => {
+      // 系统中断期间不排队，避免解锁后一次响起多次操作声。
+      if (!context || muted || paused || context.state !== 'running') return;
       const now = context.currentTime;
       if (event === 'release') {
         tone(now, 245, 72, 0.29, 0.13, 'triangle');
@@ -98,9 +163,9 @@
             tone(now, frequency, frequency * 0.999, volume, length);
           });
       }
-    }
+    });
 
-    return { unlock, mute, sand, play };
+    return { unlock, mute, pause, sand, play };
   }
 
   root.SandPendulumAudio = { create };

@@ -52,6 +52,18 @@
     return baseProgress(readSave(storage))
   }
 
+  // 用屏幕像素容纳指尖抖动，短彩条也能靠一次小幅推铲完成。
+  function strokeProgress(dx, dy, dir, length) {
+    const along = dir === 'h' ? dx : dy
+    const across = dir === 'h' ? dy : dx
+    const distance = Math.abs(along)
+    const push = distance >= 10 && distance >= Math.abs(across)
+    return {
+      push, tap: Math.hypot(dx, dy) < 10, reverse: along < 0,
+      fraction: push ? Math.min(.96, distance / Math.max(36, length)) : 0
+    }
+  }
+
   function start(doc) {
     const view = doc.defaultView
     const el = id => doc.getElementById(id)
@@ -77,6 +89,7 @@
     let selection
     let direction = 'h'
     let pointer
+    let drag
     let line
     let busy = false
     let demo
@@ -166,6 +179,8 @@
 
     function newLevel(artwork, key = null, persist = true) {
       if (!artwork) return
+      releaseDrag()
+      toggleChapters(false)
       epoch++
       drawing.cancel()
       boardShell.classList.remove('frenzy')
@@ -261,7 +276,10 @@
           button.title = label
         }
         if (current) button.setAttribute('aria-current', 'step')
-        button.addEventListener('click', () => { if (!current) newLevel(Levels.get(number)) })
+        button.addEventListener('click', () => {
+          if (current) toggleChapters(false)
+          else newLevel(Levels.get(number))
+        })
         picker.append(button)
       }
     }
@@ -410,6 +428,16 @@
       const action = el('action')
       const idle = !busy && !demo && state.left > 0
       const free = state.slots.slice(0, Engine.FREE_SLOTS + Number(state.extra)).includes(null)
+      const axis = shownDirection === 'h' ? '左右' : '上下'
+      let hint = '按住高亮彩条' + axis + '推铲，松手卷起'
+      if (demo) hint = '自动演示中'
+      else if (busy) hint = '正在收卷'
+      else if (!state.left) hint = '画板已刮净'
+      else if (!activeTool) hint = '选择下方的队首工具'
+      else if (!inSlot && !free) hint = '槽已满，请选工作槽或用道具'
+      else if (!line) hint = inSlot ? '找同色露边，或换一个工作槽' : '换个方向，或选别的队首工具'
+      else if (!inSlot && !introMove()) hint = '按住彩条' + axis + '推铲，自动入槽'
+      el('board-hint').textContent = hint
       el('dir-h').setAttribute('aria-pressed', String(shownDirection === 'h'))
       el('dir-v').setAttribute('aria-pressed', String(shownDirection === 'v'))
       el('dir-h').disabled = el('dir-v').disabled = Boolean(!idle || inSlot)
@@ -417,16 +445,16 @@
       if (demo) instruction = '演示正在使用四个免费槽，按顺序刮净画板。'
       else if (state.left === 0) instruction = '画板已经刮净。'
       else if (busy) instruction = '漆卷正在回槽。'
-      else if (introMove()) instruction = '点击手指指着的队首工具，开始第一刀。'
+      else if (introMove()) instruction = '按住高亮彩条沿箭头推铲，松手卷起。也可点手指所指的工具自动连刮。'
       else if (!line && !free && !state.slots.some(tool => bestLine(tool))) {
         instruction = '工作槽已满，当前方向都刮不到。可用急救工具腾出工作槽，或重开本关。'
       }
       else if (activeTool) {
         if (inSlot) instruction = line
-          ? '这刀可卷起 ' + line.cells.length + ' 格。点击画板上的刀线开始刮。'
+          ? '沿刀线推铲或轻点，可卷起 ' + line.cells.length + ' 格。'
           : '请找同色露边。切换别的工作槽可以使用另一把刮刀。'
         else instruction = (line ? '刀线预览 ' + line.cells.length + ' 格。' : '这个位置还没有可刮的露边。') +
-          (free ? '选好方向后入槽。' : '先刮满一个工作槽以腾出位置。')
+          (free ? '沿线推铲可直接入槽并刮一刀。' : '先刮满一个工作槽以腾出位置。')
       }
       el('instruction').textContent = instruction
       action.textContent = inSlot ? '刮这一刀' : '放入空槽'
@@ -471,7 +499,12 @@
         const rating = !demo && !dateKey ? RATINGS[runRating()] : null
         el('complete-rating').hidden = !rating
         if (rating) {
-          el('complete-stars').textContent = rating[0]
+          el('complete-rating').classList.toggle('perfect', runRating() === 3)
+          el('complete-stars').replaceChildren(...Array.from(rating[0], symbol => {
+            const star = doc.createElement('span')
+            star.textContent = symbol
+            return star
+          }))
           el('complete-rating-detail').textContent = rating[1]
         }
         el('complete-title').textContent = demo ? '演示完成' : dateKey ? '今日挑战完成' : '画作已点亮'
@@ -515,7 +548,7 @@
       render()
     }
 
-    async function place(index = state.slots.findIndex((slot, i) => !slot && i < Engine.FREE_SLOTS + Number(state.extra))) {
+    async function place(index = state.slots.findIndex((slot, i) => !slot && i < Engine.FREE_SLOTS + Number(state.extra)), stroke = null) {
       if (selection?.type !== 'queue') return
       const tool = Engine.seat(state, selection.index, index, direction)
       if (!tool) {
@@ -529,6 +562,12 @@
       audio.seat()
       selection = { type: 'slot', index }
       pointer = null
+      if (stroke) {
+        paintSlots()
+        paintQueues()
+        tryPeel(stroke.line, stroke)
+        return
+      }
       render()
       const chain = solution(level)?.chains.get(tool.id)
       if (chain?.cut !== state.cuts || chain.dir !== tool.dir) return
@@ -579,15 +618,14 @@
       }
     }
 
-    async function depictCut(result, ticket, suction = false) {
+    async function depictCut(result, ticket, suction = false, stroke = null) {
       const activeSlot = slots[result.slot]
       if (lastColor === result.color) combo++
       else combo = 0
       lastColor = result.color
       busy = true
       line = null
-      drawing.show(state, level, line)
-      const work = drawing.cut(result, activeSlot, progress.speed, suction)
+      const work = drawing.cut(result, activeSlot, progress.speed, suction, stroke)
       // 入槽牌留到漆卷落地后再移除，回飞过程中槽位仍能被看见。
       slots.forEach(button => { button.disabled = true })
       el('queues').querySelectorAll('button').forEach(button => { button.disabled = true })
@@ -618,10 +656,10 @@
       if (!el('gallery').hidden) renderGallery()
     }
 
-    function tryPeel(candidate) {
+    function tryPeel(candidate, stroke = null) {
       if (!selectable() || selection?.type !== 'slot' || !candidate) return
       const result = Engine.peel(state, selection.index, candidate.index, candidate.side)
-      if (result) depictCut(result, epoch)
+      if (result) depictCut(result, epoch, false, stroke)
     }
 
     function action() {
@@ -692,6 +730,12 @@
       }
     }
 
+    function toggleChapters(open) {
+      el('chapters').classList.toggle('open', open)
+      el('choose-level').setAttribute('aria-expanded', String(open))
+      if (open) renderChapters()
+    }
+
     function goStudio() {
       el('studio').hidden = false
       el('gallery').hidden = true
@@ -744,6 +788,7 @@
     }
 
     function goGallery() {
+      cancelDrag()
       stopDemo()
       boardShell.classList.remove('frenzy')
       galleryChapter = level.chapter
@@ -755,8 +800,10 @@
       view.scrollTo(0, 0)
     }
 
-    doc.addEventListener('pointerdown', audio.wake)
-    doc.addEventListener('keydown', audio.wake)
+    for (const type of ['pointerdown', 'touchstart', 'click', 'keydown']) {
+      doc.addEventListener(type, audio.wake, { capture: true, passive: true })
+    }
+    el('choose-level').addEventListener('click', () => toggleChapters(!el('chapters').classList.contains('open')))
     el('studio-nav').addEventListener('click', goStudio)
     el('gallery-back').addEventListener('click', goStudio)
     el('gallery-nav').addEventListener('click', goGallery)
@@ -765,6 +812,7 @@
     el('daily').addEventListener('click', () => {
       daily = Levels.daily()
       if (dateKey !== daily.key) newLevel(daily.level, daily.key)
+      else toggleChapters(false)
     })
     el('restart').addEventListener('click', () => newLevel(level, dateKey))
     el('continue').addEventListener('click', () => {
@@ -835,7 +883,75 @@
       toast('敲碎了 ' + cells.length + ' 格冰霜。')
     })
 
+    // 小格子比指腹窄。只在没碰到可刮露边时，向高亮条补足触摸范围。
+    function nearHighlight(point, cellWidth) {
+      if (!line || point.index < 0 || state.ice[point.index]) return false
+      const x = point.index % state.size + point.x
+      const y = Math.floor(point.index / state.size) + point.y
+      const reach = Math.max(0, 22 / cellWidth - .5)
+      return line.cells.some(cell => {
+        const dx = Math.abs(x - cell % state.size - .5)
+        const dy = Math.abs(y - Math.floor(cell / state.size) - .5)
+        return Math.hypot(Math.max(0, dx - .5), Math.max(0, dy - .5)) <= reach
+      })
+    }
+
+    function releaseDrag() {
+      if (!drag) return
+      const id = drag.id
+      drag = null
+      if (board.hasPointerCapture(id)) board.releasePointerCapture(id)
+    }
+
+    function cancelDrag() {
+      if (!drag) return
+      releaseDrag()
+      pointer = null
+      paintLine()
+    }
+
+    function trackDrag(event) {
+      const { x, y, length, line: target } = drag
+      const progress = strokeProgress(event.clientX - x, event.clientY - y, target?.dir, length)
+      if (!progress.tap) drag.moved = true
+      return progress
+    }
+
+    doc.addEventListener('pointerdown', event => {
+      if (drag && event.pointerId !== drag.id) cancelDrag()
+    }, true)
+    board.addEventListener('pointerdown', event => {
+      if (!selectable() || drag || !event.isPrimary || event.button !== 0) return
+      const point = boardPoint(event)
+      const tool = selectedTool()
+      const cellWidth = board.getBoundingClientRect().width / state.size
+      const direct = atPoint(tool, point)
+      const target = direct ?? (event.pointerType === 'touch' && nearHighlight(point, cellWidth) ? line : null)
+      const canSeat = selection?.type === 'slot' ||
+        state.slots.slice(0, Engine.FREE_SLOTS + Number(state.extra)).includes(null)
+      board.setPointerCapture(event.pointerId)
+      drag = {
+        id: event.pointerId, x: event.clientX, y: event.clientY, point,
+        line: target, direct, length: (target?.cells.length ?? 0) * cellWidth, canSeat
+      }
+      if (target && canSeat) {
+        drawing.press(target)
+        drag.hint = (target.dir === 'h' ? '左右' : '上下') +
+          '推铲，松手卷起 ' + target.cells.length + ' 格'
+        el('board-hint').textContent = drag.hint
+      }
+    })
     board.addEventListener('pointermove', event => {
+      if (drag) {
+        if (drag.id !== event.pointerId) return
+        const progress = trackDrag(event)
+        if (drag.line && drag.canSeat) {
+          const hint = drag.moved && !progress.push ? '松手取消，沿箭头推可继续' : drag.hint
+          if (el('board-hint').textContent !== hint) el('board-hint').textContent = hint
+          drawing.push(progress)
+        }
+        return
+      }
       if (!selectable() || event.pointerType === 'touch') return
       const point = boardPoint(event)
       if (point.index === pointer?.index && (point.x < .5) === (pointer.x < .5) &&
@@ -844,19 +960,40 @@
       paintLine()
     })
     board.addEventListener('pointerleave', () => {
-      if (!selectable()) return
+      if (drag || !selectable()) return
       pointer = null
       paintLine()
     })
-    board.addEventListener('click', event => {
+    board.addEventListener('pointerup', event => {
+      if (drag?.id !== event.pointerId) return
+      const progress = trackDrag(event)
+      const { line: target, direct, point, moved, canSeat } = drag
+      releaseDrag()
       if (!selectable()) return
-      pointer = boardPoint(event)
-      paintLine()
-      if (selection?.type !== 'slot') return
-      if (line) tryPeel(line)
-      else if (state.ice[pointer.index]) toast('先刮去相邻的一格漆，让冰霜融化。')
-      else toast('这里刮不到。请找与工作槽同色的露边。')
+      if (target && canSeat && progress.push) {
+        const stroke = { ...progress, line: target }
+        if (selection.type === 'queue') place(undefined, stroke)
+        else tryPeel(target, stroke)
+      } else if (!moved && direct && selection.type === 'slot') {
+        tryPeel(direct)
+      } else {
+        pointer = !moved && direct ? point : null
+        paintLine()
+        if (!canSeat) toast('先刮满一个工作槽，或使用急救工具。')
+        else if (!target && state.ice[point.index]) toast('先刮去相邻的一格漆，让冰霜融化。')
+        else if (!target) toast('请从同色的露边开始推铲。')
+      }
     })
+    for (const type of ['pointercancel', 'lostpointercapture']) {
+      board.addEventListener(type, event => { if (drag?.id === event.pointerId) cancelDrag() })
+    }
+    board.addEventListener('contextmenu', event => event.preventDefault())
+    view.addEventListener('blur', cancelDrag)
+    view.addEventListener('pagehide', cancelDrag)
+    doc.addEventListener('visibilitychange', () => { if (doc.hidden) cancelDrag() })
+    doc.addEventListener('keydown', cancelDrag, true)
+    // 指针松开已处理这一刀，只保留辅助技术触发的无坐标点击。
+    board.addEventListener('click', event => { if (event.detail === 0 && !event.pointerType) action() })
     board.addEventListener('keydown', event => {
       if (!selectable()) return
       if (event.key === 'Enter' || event.key === ' ') {
@@ -880,5 +1017,5 @@
     newLevel(Levels.get(progress.lastLevel), null, false)
   }
 
-  return { KEY, readProgress, start }
+  return { KEY, readProgress, strokeProgress, start }
 })

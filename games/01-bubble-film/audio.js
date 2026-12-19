@@ -12,11 +12,33 @@
     let noise;
     let low;
 
-    function unlock() {
+    // 音频被系统中断或节点创建失败时，释放半初始化的音频图，下一次手势再试。
+    function safe(action) {
+      return (...args) => {
+        try {
+          action(...args);
+        } catch {
+          const failed = context;
+          context = master = rub = band = noise = low = null;
+          try {
+            failed?.close?.()?.catch(() => {});
+          } catch {
+            // 浏览器已经回收音频上下文。
+          }
+        }
+      };
+    }
+
+    const unlock = safe(() => {
       const Audio = globalThis.AudioContext || globalThis.webkitAudioContext;
       if (!enabled || !Audio) return;
-      if (!context) {
-        context = new Audio();
+      const fresh = !context || context.state === 'closed';
+      if (fresh) context = new Audio();
+      if (fresh || context.state === 'suspended' || context.state === 'interrupted') {
+        // 保留手势调用栈。异步拒绝时继续静音，随后在抬指或下一次操作时重试。
+        context.resume()?.catch(() => {});
+      }
+      if (fresh) {
         master = context.createGain();
         master.gain.value = 0.5;
         master.connect(context.destination);
@@ -46,12 +68,12 @@
         low.connect(level).connect(rub);
         low.start();
       }
-      if (context.state === 'suspended') context.resume().catch(() => {});
-    }
+    });
 
     function setEnabled(value) {
       enabled = value;
       if (enabled) unlock();
+      else friction(0);
       if (master) master.gain.setTargetAtTime(enabled ? 0.5 : 0, context.currentTime, 0.018);
     }
 
@@ -115,7 +137,7 @@
       }
     }
 
-    return { unlock, setEnabled, friction, play };
+    return { unlock, setEnabled: safe(setEnabled), friction: safe(friction), play: safe(play) };
   }
 
   return { create };

@@ -1,7 +1,7 @@
 'use strict';
 
 // 离线缓存版本名，更新任意游戏资源时递增版本号即可刷新手机缓存。
-const CACHE_NAME = 'pocket-relax-games-v1';
+const CACHE_NAME = 'pocket-relax-games-v2';
 const PRECACHE_URLS = [
   "./",
   "./app.js",

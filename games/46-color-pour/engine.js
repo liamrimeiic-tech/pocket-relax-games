@@ -70,5 +70,36 @@
     return state.previous;
   }
 
-  return { CAPACITY, createState, isSealed, isWon, getPour, pour, addBottle, undo };
+  function getHint(state, level) {
+    // 跟着原解法走时优先给出下一步。加过空瓶也可以继续沿用原解法。
+    if (state.moves < level.solution.length) {
+      let reference = createState(level);
+      for (let i = 0; i < state.moves; i++) reference = pour(reference, ...level.solution[i]);
+      if (reference.bottles.every((stack, i) => stack.length === state.bottles[i].length &&
+          stack.every((layer, j) => layer.color === state.bottles[i][j].color))) {
+        return getPour(state, ...level.solution[state.moves]);
+      }
+    }
+    // 自由走法只看可见液层。优先封瓶、合并同色，跳过整瓶平移。
+    let best = null;
+    let score = -1;
+    state.bottles.forEach((source, from) => {
+      let visible = 0;
+      for (let i = source.length - 1; i >= 0 && !source[i].hidden && source[i].color === source[source.length - 1].color; i--) visible++;
+      state.bottles.forEach((target, to) => {
+        if (!target.length && visible === source.length) return;
+        const plan = getPour(state, from, to);
+        if (!plan) return;
+        const seals = target.length + visible >= CAPACITY && target.every(layer => !layer.hidden && layer.color === plan.color);
+        const value = (seals ? 20 : 0) + (target.length ? 10 : 0) + (visible === source.length ? 5 : 0) + visible;
+        if (value > score) {
+          best = plan;
+          score = value;
+        }
+      });
+    });
+    return best;
+  }
+
+  return { CAPACITY, createState, isSealed, isWon, getPour, pour, addBottle, undo, getHint };
 });

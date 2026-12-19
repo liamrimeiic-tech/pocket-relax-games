@@ -8,7 +8,6 @@
   const SEGMENTS = 28;
   const PASS_SCORE = 88;
   const MAX_PULL = 0.085;
-  const KERNEL_WIDTH = 2.05;
   const PHASE = Object.freeze({ SHAPE: 'shape', GLAZE: 'glaze', FIRED: 'fired' });
   const GLAZE_IDS = Object.freeze(['celadon', 'tenmoku', 'sky', 'red', 'crackle']);
   const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
@@ -51,14 +50,31 @@
     if (!Number.isFinite(height) || !Number.isFinite(amount) || !amount) return profile.slice();
     const center = clamp(height, 0, 1) * (SEGMENTS - 1);
     const force = clamp(amount, -MAX_PULL, MAX_PULL);
+    // 腹部用指腹推匀，靠近圈足和口沿时收窄作用范围，留住邻近的转折。
+    const edge = Math.min(center, SEGMENTS - 1 - center);
+    const width = 1.35 + 0.8 * clamp(edge / 7, 0, 1);
     const next = profile.map((radius, index) => {
-      const offset = (index - center) / KERNEL_WIDTH;
+      const offset = (index - center) / width;
       const { min, max } = limits(index);
       return clamp(radius + force * Math.exp(-0.5 * offset * offset), min, max);
     });
     const maxStep = 0.125;
     for (let i = 1; i < SEGMENTS; i++) next[i] = Math.min(next[i], next[i - 1] + maxStep);
     for (let i = SEGMENTS - 2; i >= 0; i--) next[i] = Math.min(next[i], next[i + 1] + maxStep);
+    return next;
+  }
+
+  // 沿拖动路径的中点取样，每步最多跨半段。整笔力度由横向位移决定。
+  function stroke(profile, from, to, amount) {
+    if (![from, to, amount].every(Number.isFinite) || !amount) return profile;
+    const start = clamp(from, 0, 1);
+    const span = clamp(to, 0, 1) - start;
+    const force = clamp(amount, -1, 1);
+    const steps = Math.ceil(Math.max(Math.abs(span) * (SEGMENTS - 1) * 2, Math.abs(force) / MAX_PULL));
+    let next = profile;
+    for (let i = 0; i < steps; i++) {
+      next = deform(next, start + span * (i + 0.5) / steps, force / steps);
+    }
     return next;
   }
 
@@ -82,7 +98,9 @@
     switch (action.type) {
       case 'pull':
         if (session.phase !== PHASE.SHAPE) return session;
-        return { ...session, profile: deform(session.profile, action.height, action.amount) };
+        return { ...session, profile: action.fromHeight === undefined
+          ? deform(session.profile, action.height, action.amount)
+          : stroke(session.profile, action.fromHeight, action.height, action.amount) };
       case 'stop':
         if (session.phase !== PHASE.SHAPE || session.levelId !== (level ? level.id : null)) return session;
         if (level && similarity(session.profile, level.profile) < PASS_SCORE) return session;

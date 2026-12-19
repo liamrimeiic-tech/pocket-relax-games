@@ -9,31 +9,36 @@
   function create(enabled = true) {
     let context
 
-    function wake() {
-      const AudioContext = root.AudioContext || root.webkitAudioContext
-      if (!enabled || !AudioContext) return
+    async function wake() {
+      if (!enabled) return
       try {
-        context ||= new AudioContext()
-        if (context.state === 'suspended') context.resume().catch(() => {})
+        const AudioContext = root.AudioContext || root.webkitAudioContext
+        if (!AudioContext) return
+        if (!context || context.state === 'closed') context = new AudioContext()
+        if (context.state !== 'running') await context.resume()
       } catch {
-        context = null
+        // 系统中断或拒绝播放时，等下次手势再试。
       }
     }
 
     function note(index, delay = 0, duration = .13, volume = .065, octave = 1, type = 'sine') {
-      if (!enabled || !context || context.state !== 'running') return
-      const time = context.currentTime + delay
-      const oscillator = context.createOscillator()
-      const gain = context.createGain()
-      oscillator.type = type
-      oscillator.frequency.value = notes[index % notes.length] * octave
-      gain.gain.setValueAtTime(.0001, time)
-      gain.gain.exponentialRampToValueAtTime(volume, time + .011)
-      gain.gain.exponentialRampToValueAtTime(.0001, time + duration)
-      oscillator.connect(gain)
-      gain.connect(context.destination)
-      oscillator.start(time)
-      oscillator.stop(time + duration + .02)
+      try {
+        if (!enabled || !context || context.state !== 'running') return
+        const time = context.currentTime + delay
+        const oscillator = context.createOscillator()
+        const gain = context.createGain()
+        oscillator.type = type
+        oscillator.frequency.value = notes[index % notes.length] * octave
+        gain.gain.setValueAtTime(.0001, time)
+        gain.gain.exponentialRampToValueAtTime(volume, time + .011)
+        gain.gain.exponentialRampToValueAtTime(.0001, time + duration)
+        oscillator.connect(gain)
+        gain.connect(context.destination)
+        oscillator.start(time)
+        oscillator.stop(time + duration + .02)
+      } catch {
+        // 部分浏览器能创建音频上下文，却无法创建或播放音符。
+      }
     }
 
     return {

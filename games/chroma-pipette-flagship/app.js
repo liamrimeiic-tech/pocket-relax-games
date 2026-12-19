@@ -29,6 +29,7 @@
     const skin = byId('skin');
     const toolButtons = [...doc.querySelectorAll('[data-tool]')];
     const speedButtons = [...doc.querySelectorAll('[data-speed]')];
+    const motion = view.matchMedia('(prefers-reduced-motion: reduce)');
     const save = readSave();
     const audio = sound.create(save.sound);
     const renderer = graphics.create(board, byId('effects'), audio);
@@ -40,6 +41,8 @@
     let pendingColumn = null, notice = '', outcome = '';
     let cards = [], slots = [], swatches = [], plans = [];
     let guideColumn = -1;
+    let edges, fastForward = false;
+    const reduced = () => motion.matches || save.reduced;
 
     function readSave() {
       let record;
@@ -54,7 +57,7 @@
         guideSeen: record?.guideSeen === true || collected.includes(1),
         daily: record?.daily && typeof record.daily === 'object' && !Array.isArray(record.daily) ? record.daily : {},
         sound: record?.sound !== false,
-        reduced: record?.reduced ?? view.matchMedia('(prefers-reduced-motion: reduce)').matches,
+        reduced: record?.reduced === true,
         speed: record?.speed === 2 ? 2 : 1
       };
     }
@@ -81,8 +84,10 @@
 
     function renderSettings() {
       byId('sound').setAttribute('aria-pressed', String(save.sound));
-      byId('motion').setAttribute('aria-pressed', String(save.reduced));
-      doc.documentElement.dataset.motion = save.reduced ? 'reduced' : 'full';
+      byId('motion').setAttribute('aria-pressed', String(reduced()));
+      byId('motion').disabled = motion.matches;
+      byId('motion').title = motion.matches ? '系统已开启减少动态效果' : '切换弱动态';
+      doc.documentElement.dataset.motion = reduced() ? 'reduced' : 'full';
       for (const button of speedButtons) button.setAttribute('aria-pressed', String(Number(button.dataset.speed) === save.speed));
     }
 
@@ -118,7 +123,7 @@
         item.append(make('i'), make('span', '', palette.name), counter);
         return { item, counter, color };
       });
-      legend.replaceChildren(...swatches.map(swatch => swatch.item));
+      legend.replaceChildren(...swatches.map(swatch => swatch.item), byId('gold-key'));
     }
 
     function renderStats() {
@@ -138,7 +143,7 @@
       slots = Array.from({ length: 5 }, (_, i) => {
         const locked = i >= state.slots.length;
         const card = state.slots[i];
-        const slot = make(locked ? 'button' : 'div', 'slot' + (locked ? ' locked' : card ? ' occupied' : ''));
+        const slot = make(card ? 'div' : 'button', 'slot' + (locked ? ' locked' : card ? ' occupied' : ''));
         let mouth;
         if (locked) {
           slot.type = 'button';
@@ -147,6 +152,11 @@
           slot.setAttribute('aria-label', '第 5 槽，模拟激励解锁');
           slot.append(make('span', 'plus', '+'));
         } else {
+          if (!card) {
+            slot.type = 'button';
+            slot.disabled = true;
+            slot.dataset.slot = i;
+          }
           mouth = make('div', 'glass');
           mouth.setAttribute('aria-hidden', 'true');
           const vessel = make('div', 'glass-body');
@@ -170,7 +180,7 @@
     }
 
     function previewPlans() {
-      const edges = engine.edgeMask(state.board, state.grid);
+      edges = engine.edgeMask(state.board, state.grid);
       plans = state.queues.map(queue => {
         const card = queue[0];
         return card ? engine.planBatch(state.board, state.gold, state.grid, card.color, card.capacity, { edges }) : null;
@@ -194,7 +204,7 @@
       if (front) {
         const paid = plans[column]?.paid || 0;
         const badge = make('span', 'availability' + (paid ? '' : ' wait'));
-        badge.textContent = paid ? '可吸 ' + paid : '可吸 0 · 待露';
+        badge.textContent = paid ? '可吸 ' + paid : '待露出';
         content.append(badge);
         element.type = 'button';
         element.dataset.column = column;
@@ -236,10 +246,10 @@
     }
 
     function renderInteraction() {
-      const column = hovered ?? selected;
+      const column = selected ?? hovered;
       const plan = tool ? actionPlan(aim) : plans[column];
       const preview = busy ? null : plan;
-      const guide = !busy && !tool && !playing ? cards[guideColumn] ?? null : null;
+      const guide = !busy && !tool && !playing && selected === null ? cards[guideColumn] ?? null : null;
       if (hand.parentElement !== guide) {
         hand.parentElement?.classList.remove('guided');
         hand.remove();
@@ -248,17 +258,29 @@
           guide.append(hand);
         }
       }
-      renderer.setPreview(preview, !busy && tool ? aim : undefined);
-      for (const { item, color } of swatches) item.classList.toggle('pick-color', preview?.color === color);
+      renderer.setPreview(preview, !busy && tool ? aim : undefined, tool ? edges : null);
+      const target = selected === null ? null : state.queues[selected][0];
+      const focusColor = preview?.color ?? state.queues[column]?.[0]?.color;
+      for (const { item, color } of swatches) item.classList.toggle('pick-color', focusColor === color);
+      const destination = state.slots.indexOf(null);
+      for (const [i, { slot, counter }] of slots.entries()) {
+        if (slot.dataset.slot === undefined) continue;
+        const ready = !!target && !busy && !playing && destination === i;
+        slot.disabled = !ready;
+        slot.classList.toggle('destination', ready);
+        counter.textContent = ready ? '点此放入' : '空闲';
+        if (ready) colorize(slot, target.color);
+      }
       for (const [i, card] of cards.entries()) {
         if (!card) continue;
         card.classList.toggle('selected', !tool && column === i);
+        card.parentElement.classList.toggle('current', !tool && column === i);
         card.setAttribute('aria-pressed', String(!tool && selected === i));
         card.setAttribute('aria-disabled', String(!playing && (busy || !canTake(i))));
       }
       byId('take').disabled = selected === null || !canTake(selected) || (busy && !playing);
       byId('take-label').textContent = selected === null ? '选一张队首滴管' :
-        '放入' + engine.COLORS[state.queues[selected][0].color].name + '滴管';
+        '将' + engine.COLORS[target.color].name + '放入 ' + (destination + 1) + ' 号槽';
       const unlock = slotRoot.querySelector('[data-unlock]');
       if (unlock) unlock.disabled = busy || !state.remaining;
       for (const button of toolButtons) {
@@ -273,9 +295,16 @@
       byId('demo-icon').textContent = playing ? '■' : '▶';
       byId('demo-label').textContent = playing ? '停止演示' : '自动演示';
       board.classList.toggle('aiming', !!tool);
-      byId('board-size').textContent = tool ? TOOLS[tool] + ' · ' + (tool === 'super' ? '选择颜色' : '选择外缘格') :
-        level.width + ' × ' + level.height + ' 瓷格';
-      let hint = '悬停看路线，点选后放入滴管。也可按 1 / 2 / 3 直接放入。';
+      byId('aim-bar').hidden = !tool;
+      byId('confirm-aim').disabled = !tool || !preview;
+      byId('confirm-aim').textContent = tool && preview ?
+        '确认吸清 · ' + engine.COLORS[preview.color].name + ' ' + preview.events.length + ' 格' :
+        tool === 'super' ? '超级虹吸 · 点选颜色' : '定向吸清 · 点选描边瓷格';
+      byId('board-size').textContent = tool ? TOOLS[tool] : level.width + ' × ' + level.height + ' 瓷格';
+      byId('queue-tip').textContent = !state.remaining ? '已收净' : playing ? '点队首接管' : busy ? '虹吸中' :
+        tool ? '在画板上选格' : destination < 0 ? '槽位已满' : target ? '再点这支放入' :
+        guide ? '先点手指标记看路线' : '点队首看路线';
+      let hint = '点队首看路线，再点同一支或点亮起的槽位放入。键盘按 1、2、3 可直接放入。';
       if (busy) hint = playing ? '虹吸演示中，点队首或停止演示即可手动接管。' : '正在虹吸，彩墨沿软管回流。';
       else if (tool) hint = tool === 'super' ? '点画板上的颜色，清除这种颜色的全部外缘格。' :
         '点一块外缘瓷格，从该格开始定向虹吸。';
@@ -312,7 +341,7 @@
       dailyRun = mode === 'daily' ? info : null;
       selected = hovered = tool = pendingColumn = null;
       aim = -1;
-      busy = demoUsed = false;
+      busy = demoUsed = fastForward = false;
       notice = outcome = '';
       if (mode === 'story') {
         save.level = id;
@@ -361,11 +390,12 @@
       if (playing) { stopDemo(true); renderInteraction(); }
       const list = make('ol', 'instructions modal-copy');
       for (const text of [
-        '点选三列中的任意队首，查看虹吸路线。再次点该卡或按确认按钮放入滴管。键盘 1、2、3 可直接放入。',
+        '点队首看路线，再点同一支、亮起的槽位或放入按钮即可投放。键盘按 1、2、3 可直接放入。',
         '素白瓷底连通画板外部时，旁边的彩格会露出。滴管从最大同色外缘连通片起步，沿相邻格移动，优先直行，每段最多吸 6 格。',
         '滴管收满后自动腾出槽位。暂时吸不到的滴管会留在槽里，等其他颜色清开外缘后继续工作。该色清完时，滴管也会离槽。',
         '问号盲盒到队首时揭晓。金釉格会震裂相邻彩格，优先带走同色，额外带走的格子不扣滴管容量。',
         '超级虹吸清除指定颜色当前露出的外缘，定向吸清从指定外缘格起步，队列重排回收槽中剩余容量并重置三列。',
+        '触屏点画板可预览道具范围，再点同一格或画板上方的确认按钮生效。点取消可保留道具。',
         '收净主线画作即可收入展厅。四槽无道具通关得三星，领取第五槽或使用道具得两星。每日挑战每天一关。自动演示可随时接管，已由演示投放过的本局仅供练习。'
       ]) list.append(make('li', '', text));
       show('玩法说明', list, actions(['回到画室', () => modal.close()]));
@@ -448,7 +478,9 @@
         renderNavigation();
         notice = '全部瓷格已收净。';
         renderInteraction();
+        const glaze = make('div', 'result-glaze');
         const art = make('canvas', 'result-art');
+        glaze.append(art);
         art.setAttribute('aria-hidden', 'true');
         graphics.miniature(art, level, false, save.skin);
         const records = [];
@@ -464,7 +496,7 @@
         }
         const nextAction = mode === 'daily' ? ['返回主线', () => load(save.level)] :
           level.id < levels.COUNT ? ['下一关', () => load(level.id + 1)] : ['查看藏品', showGallery];
-        show('净釉完成', art, ...records,
+        show('净釉完成', glaze, ...records,
           paragraph('《' + level.title + '》共收净 ' + state.initial + ' 格，用了 ' + state.moves + ' 支滴管。'),
           paragraph(description), actions(nextAction, ['再玩一次', replay]));
       } else if ((!state.slots.includes(null) || state.queues.every(queue => !queue.length)) && outcome !== 'stalled') {
@@ -479,6 +511,7 @@
     }
 
     function finishTurn() {
+      fastForward = false;
       busy = false;
       renderModel();
       const column = pendingColumn;
@@ -491,18 +524,24 @@
     }
 
     async function settle(epoch) {
+      let combo = 0;
       for (let work = engine.nextWork(state); work; work = engine.nextWork(state)) {
         const card = state.slots[work.slot];
         const { slot, mouth, counter } = slots[work.slot];
         slot.classList.add('working');
         const startFill = card.capacity - card.remaining;
-        if (work.events.length) {
+        if (work.events.length && !fastForward) {
+          combo += work.events.length;
+          for (const { item, color } of swatches) item.classList.toggle('pick-color', color === work.color);
+          byId('rack-count').textContent = (work.slot + 1) + ' 号槽 · ' + engine.COLORS[work.color].name;
           await renderer.animate(work.events, {
             mouth, paid: work.paid, full: card.remaining === work.paid, color: work.color,
-            reduced: save.reduced || pendingColumn !== null, speed: () => save.speed,
+            reduced: reduced() || pendingColumn !== null, speed: () => save.speed, combo,
+            onClear: count => {
+              byId('queue-tip').textContent = (work.slot + 1) + ' 号槽 · ' + count + (count >= 3 ? ' 连击' : ' 格');
+            },
             onFill: count => {
               slot.style.setProperty('--fill', (startFill + count) / card.capacity);
-              slot.style.setProperty('--wave', count % 2 ? '8deg' : '-6deg');
               counter.textContent = startFill + count + ' / ' + card.capacity;
             }
           });
@@ -556,7 +595,7 @@
       notice = '';
       busy = true;
       renderInteraction();
-      if (plan.events.length) await renderer.animate(plan.events, { reduced: save.reduced, speed: () => save.speed });
+      if (plan.events.length) await renderer.animate(plan.events, { reduced: reduced(), speed: () => save.speed });
       if (epoch !== run) return;
       engine.applyTool(state, plan);
       notice = TOOLS[plan.tool] + (plan.events.length ? ' · 清除 ' + plan.events.length + ' 格。' : ' · 三列滴管已重新排列。');
@@ -576,8 +615,8 @@
       aim = -1;
       notice = '';
       renderInteraction();
-      if (tool && view.matchMedia('(max-width: 690px)').matches) {
-        board.scrollIntoView({ block: 'center', behavior: save.reduced ? 'instant' : 'smooth' });
+      if (tool && view.matchMedia('(max-width: 760px)').matches) {
+        board.scrollIntoView({ block: 'center', behavior: reduced() ? 'instant' : 'smooth' });
       }
     }
 
@@ -629,7 +668,7 @@
         hovered = null;
         notice = '演示准备放入第 ' + (column + 1) + ' 列滴管。';
         renderInteraction();
-        await delay((save.reduced ? 140 : 360) / save.speed);
+        await delay((reduced() ? 140 : 360) / save.speed);
         if (token !== demoToken) return;
         await place(column, true);
         if (token !== demoToken) return;
@@ -648,16 +687,43 @@
       aim = -1;
       notice = '';
       renderInteraction();
-      if (plans[column] && view.matchMedia('(max-width: 690px)').matches) {
-        const boardTop = board.getBoundingClientRect().top - 9;
-        const viewport = view.visualViewport?.height || view.innerHeight;
-        const cardBottom = cards[column].getBoundingClientRect().bottom + 9 - viewport;
-        if (boardTop < 0 || cardBottom > 0) {
-          view.scrollBy({ top: Math.max(boardTop, cardBottom), behavior: 'instant' });
-        }
-      }
     }
 
+    // 让浏览器处理滚动和原生点击，只拦截滑动、长按或多指操作留下的点击。
+    let touch = null;
+    const hitTarget = event => event.target.closest('button, #board');
+    doc.addEventListener('contextmenu', event => {
+      if (touch && hitTarget(event)) event.preventDefault();
+    });
+    doc.addEventListener('pointerdown', event => {
+      if (!event.isPrimary) {
+        if (touch) touch.cancelled = true;
+        return;
+      }
+      touch = event.pointerType === 'mouse' ? null : {
+        id: event.pointerId, target: hitTarget(event), x: event.clientX, y: event.clientY, start: event.timeStamp
+      };
+    }, { capture: true, passive: true });
+    function trackTouch(event) {
+      if (!touch || touch.id !== event.pointerId) return;
+      if (Math.hypot(event.clientX - touch.x, event.clientY - touch.y) > 10 ||
+          event.timeStamp - touch.start > 650) touch.cancelled = true;
+    }
+    doc.addEventListener('pointermove', trackTouch, { passive: true, capture: true });
+    doc.addEventListener('pointerup', trackTouch, { passive: true, capture: true });
+    doc.addEventListener('pointercancel', () => {
+      if (touch) touch.cancelled = true;
+      hovered = null;
+      aim = -1;
+      if (!busy) renderInteraction();
+    }, true);
+    doc.addEventListener('click', event => {
+      if (!touch || !event.detail || !hitTarget(event)) return;
+      if (touch.cancelled || hitTarget(event) !== touch.target) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+    }, true);
     queues.addEventListener('click', event => {
       const card = event.target.closest('[data-column]');
       if (card) selectColumn(Number(card.dataset.column));
@@ -678,7 +744,7 @@
       }
     });
     board.addEventListener('pointermove', event => {
-      if (!tool || busy || event.pointerType === 'touch') return;
+      if (!tool || busy || event.pointerType !== 'mouse') return;
       const index = renderer.cellAt(event.clientX, event.clientY);
       if (index === aim) return;
       aim = index;
@@ -686,11 +752,21 @@
       renderInteraction();
     });
     board.addEventListener('pointerleave', () => {
-      if (!tool || busy) return;
+      if (!tool || busy || touch) return;
       aim = -1;
       renderInteraction();
     });
-    board.addEventListener('click', event => chooseCell(renderer.cellAt(event.clientX, event.clientY)));
+    board.addEventListener('click', event => {
+      if (!tool || busy) return;
+      const index = renderer.cellAt(event.clientX, event.clientY, touch ? edges : null);
+      if (touch && index !== aim && actionPlan(index)) {
+        aim = index;
+        notice = '再点同一格或按确认吸清，点取消可保留道具。';
+        renderInteraction();
+      } else chooseCell(index);
+    });
+    byId('confirm-aim').addEventListener('click', () => chooseCell(aim));
+    byId('cancel-aim').addEventListener('click', () => chooseTool(tool));
     board.addEventListener('keydown', event => {
       if (!tool || busy) return;
       const { width, height } = level;
@@ -698,7 +774,6 @@
       if (steps[event.key]) {
         event.preventDefault();
         if (aim < 0) {
-          const edges = engine.edgeMask(state.board, state.grid);
           aim = edges.indexOf(1);
         } else {
           const [dx, dy] = steps[event.key];
@@ -714,6 +789,10 @@
       }
     });
     slotRoot.addEventListener('click', event => {
+      if (selected !== null && event.target.closest('.destination')) {
+        manual(selected);
+        return;
+      }
       if (!event.target.closest('[data-unlock]') || busy) return;
       if (playing) { stopDemo(); renderInteraction(); }
       showUnlock();
@@ -751,7 +830,12 @@
       renderSettings();
       writeSave();
     });
+    motion.addEventListener('change', () => {
+      renderSettings();
+      if (reduced()) renderer.finish();
+    });
     doc.addEventListener('pointerdown', audio.unlock, { capture: true, passive: true });
+    doc.addEventListener('touchend', audio.unlock, { capture: true, passive: true });
     doc.addEventListener('keydown', event => {
       if (modal.open || event.target === skin || event.repeat || event.altKey || event.ctrlKey || event.metaKey) return;
       audio.unlock();
@@ -766,8 +850,21 @@
         renderInteraction();
       }
     });
+    function interrupt() {
+      if (touch) touch.cancelled = true;
+      selected = hovered = pendingColumn = tool = null;
+      aim = -1;
+      notice = '';
+      stopDemo();
+      // 后台可能停发动画帧，已投放的滴管仍要结算完本轮。
+      fastForward = busy;
+      renderer.finish();
+      renderInteraction();
+    }
+    view.addEventListener('blur', interrupt);
     doc.addEventListener('visibilitychange', () => {
-      if (!doc.hidden) renderNavigation();
+      if (doc.hidden) interrupt();
+      else renderNavigation();
     });
     renderSettings();
     renderSkin();

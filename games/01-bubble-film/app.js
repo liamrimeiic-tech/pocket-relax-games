@@ -18,21 +18,29 @@
   const keys = new Set();
   const arrows = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']);
   const blank = () => ({ completed: [], drafts: {}, current: 1, sound: true, weak: false });
+  let canSave = true;
 
   function load() {
     try {
-      const raw = JSON.parse(localStorage.getItem(storageKey));
-      if (raw && Array.isArray(raw.completed) && raw.drafts && typeof raw.drafts === 'object') return { ...blank(), ...raw };
+      const stored = localStorage.getItem(storageKey);
+      if (stored === null) return blank();
+      const raw = JSON.parse(stored);
+      if (raw && Array.isArray(raw.completed)) {
+        const drafts = raw.drafts && typeof raw.drafts === 'object' ? raw.drafts : {};
+        return { ...blank(), ...raw, drafts };
+      }
     } catch {
-      // 隐私设置限制本地存储时，本次游玩继续有效。
+      // 读取受限时保留当前页面的进度。
     }
+    // 无法识别原存档时，不用空白进度覆盖它。
+    canSave = false;
     return blank();
   }
 
   const profile = load();
   const audio = window.FilmAudio.create(profile.sound);
   const renderer = drawing.create(canvas);
-  const effects = { trail: null, tool: null, sparks: [], shine: 0, reduced: false };
+  const effects = { trails: [], tool: null, sparks: [], shine: 0, reduced: false };
   const today = daily();
   let level;
   let state;
@@ -40,14 +48,15 @@
   let mode = 'blade';
   let pointer;
   let keyPosition;
-  let showKeyboard = false;
   let angle = 0;
   let time;
   let dirty = true;
   let lastSave = 0;
+  let microHint = false;
 
   function persist(keepDraft = true) {
     if (keepDraft && state) profile.drafts[level.id] = engine.snapshot(state);
+    if (!canSave) return;
     try {
       localStorage.setItem(storageKey, JSON.stringify(profile));
     } catch {
@@ -96,7 +105,9 @@
     }
     if (!lastNumbers || lastNumbers.flat !== numbers.flat) statsNodes.flat.textContent = `${numbers.flat}%`;
     if (!lastNumbers || lastNumbers.remaining !== numbers.remaining) statsNodes.remaining.textContent = numbers.remaining;
-    if (!lastNumbers || lastNumbers.complete !== numbers.complete) {
+    const highlight = numbers.remaining <= 3 && state.bubbles.some(b => b.r <= tools.heat.maxRadius);
+    if (!lastNumbers || lastNumbers.complete !== numbers.complete || highlight !== microHint) {
+      microHint = highlight;
       byId('stage-status').textContent = numbers.complete ? '完美贴合' : '贴合中';
       byId('stage-badge').classList.toggle('is-complete', numbers.complete);
       byId('save').hidden = !numbers.complete;
@@ -109,18 +120,19 @@
   function updateTool() {
     toolButtons.forEach(button => button.setAttribute('aria-pressed', String(button.dataset.tool === mode)));
     byId('tool-detail').textContent = tools[mode].detail;
-    byId('stage-hint').textContent = state.complete ? '膜面通透无泡，可以保存这件作品' : {
+    byId('stage-hint').textContent = state.complete ? '膜面通透无泡，可以保存这件作品'
+      : microHint ? '用热风罩住亮圈里的小气泡，按住片刻' : {
       blade: '按住膜面拖动，把气泡推向膜边', fine: '沿边角慢推，或停住刮板压导气泡', heat: '把热风罩住微泡，按住片刻'
     }[mode];
   }
 
-  function releasePointer(flush) {
+  function releasePointer() {
     if (!pointer) return;
-    if (flush) readPointer(1 / 60, false);
+    if (!state.complete && pointer.pending.length) readPointer(1 / 60);
     const id = pointer.id;
     pointer = null;
     state.hold = 0;
-    if (canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id);
+    if (canvas.hasPointerCapture?.(id)) canvas.releasePointerCapture(id);
     canvas.classList.remove('is-dragging');
     effects.tool = null;
     audio.friction(0, mode);
@@ -128,7 +140,7 @@
   }
 
   function select(item, scroll = false, reset = false) {
-    releasePointer(true);
+    releasePointer();
     if (level && !reset) persist();
     level = item;
     profile.current = item.id;
@@ -136,11 +148,10 @@
     state = engine.create(item, profile.drafts[item.id]);
     lastNumbers = null;
     keys.clear();
-    showKeyboard = false;
     keyPosition = { x: item.width / 2, y: item.height / 2 };
     mode = 'blade';
     angle = 0;
-    effects.trail = null;
+    effects.trails.length = 0;
     effects.tool = null;
     effects.sparks = [];
     effects.shine = 0;
@@ -152,7 +163,7 @@
     updateGallery();
     if (scroll) {
       canvas.focus({ preventScroll: true });
-      stage.scrollIntoView({ block: 'center', behavior: effects.reduced ? 'instant' : 'smooth' });
+      stage.scrollIntoView({ block: window.innerWidth <= 540 ? 'start' : 'center', behavior: effects.reduced ? 'instant' : 'smooth' });
     }
     if (scroll || reset) announce(reset ? `已重铺${item.title}的膜面` : `已切换到${item.title}，${item.material}`);
     persist();
@@ -161,6 +172,11 @@
 
   function refreshSettings() {
     effects.reduced = profile.weak || media.matches;
+    if (effects.reduced) {
+      effects.trails.length = 0;
+      effects.sparks.length = 0;
+      effects.shine = 0;
+    }
     document.documentElement.dataset.reducedMotion = String(effects.reduced);
     byId('motion').setAttribute('aria-pressed', String(effects.reduced));
     byId('motion').title = media.matches ? '已跟随系统的减少动态效果设置' : '减少流光和弹出动画';
@@ -178,8 +194,8 @@
         updateGallery();
         announce(`${level.title}已完美贴合，贴合度百分之百，可以保存作品。`);
         persist();
-      } else {
-        effects.sparks.push({ ...event, life: effects.reduced ? 0.25 : 0.46 });
+      } else if (!effects.reduced) {
+        effects.sparks.push({ ...event, life: 0.46 });
       }
     }
   }
@@ -189,40 +205,55 @@
     const dy = to.y - from.y;
     const distance = Math.hypot(dx, dy);
     if (distance >= 0.2) angle = Math.atan2(dy, dx);
-    audio.friction(distance / dt, mode);
     if (!state.complete) {
-      const before = state.flatCells;
       process(engine.step(state, { from, to, mode }, dt));
-      if (state.flatCells > before) effects.trail = { ...to, angle, span: tools[mode].span, age: 0 };
+      if (state.complete) audio.friction(0, mode);
+      if (!effects.reduced && mode !== 'heat' && distance >= 0.2) {
+        effects.trails.push({ ...from, angle, distance, span: tools[mode].span, age: 0 });
+        if (effects.trails.length > 48) effects.trails.shift();
+      }
     }
     if (mode !== 'heat' && state.hold > (mode === 'fine' ? 0.25 : 0.42)) {
       const edge = engine.nearestEdge(state, to);
       angle = Math.atan2(edge.y, edge.x);
     }
-    effects.tool = state.complete ? null : { ...to, mode, angle };
+    effects.tool = state.complete ? null : { ...to, mode, angle, hold: state.hold };
     dirty = true;
   }
 
-  function readPointer(dt, allowHold = true) {
+  function readPointer(dt) {
     const pending = pointer.pending.splice(0);
-    if (!pending.length && allowHold) pending.push(pointer.last);
+    if (!pending.length) pending.push(pointer.last);
+    let total = 0;
+    let from = pointer.last;
     for (const point of pending) {
-      animateStroke(pointer.last, point, dt / pending.length);
+      total += Math.hypot(point.x - from.x, point.y - from.y);
+      from = point;
+    }
+    audio.friction(total / dt, mode);
+    for (const point of pending) {
+      const length = Math.hypot(point.x - pointer.last.x, point.y - pointer.last.y);
+      if (total && !length) continue;
+      animateStroke(pointer.last, point, total ? dt * length / total : dt);
       pointer.last = point;
+      if (state.complete) break;
     }
   }
 
   function readKeyboard(dt) {
-    const dx = Number(keys.has('ArrowRight')) - Number(keys.has('ArrowLeft'));
-    const dy = Number(keys.has('ArrowDown')) - Number(keys.has('ArrowUp'));
+    const { x: dx, y: dy } = renderer.direction(
+      Number(keys.has('ArrowRight')) - Number(keys.has('ArrowLeft')),
+      Number(keys.has('ArrowDown')) - Number(keys.has('ArrowUp')));
     const from = keyPosition;
     const speed = 315 * dt / (dx && dy ? Math.SQRT2 : 1);
     keyPosition = {
       x: Math.max(-41, Math.min(level.width + 41, from.x + dx * speed)),
       y: Math.max(-41, Math.min(level.height + 41, from.y + dy * speed))
     };
-    if (keys.has(' ')) animateStroke(from, keyPosition, dt);
-    else {
+    if (keys.has(' ')) {
+      audio.friction(Math.hypot(keyPosition.x - from.x, keyPosition.y - from.y) / dt, mode);
+      animateStroke(from, keyPosition, dt);
+    } else {
       if (dx || dy) angle = Math.atan2(dy, dx);
       effects.tool = { ...keyPosition, mode, angle };
       audio.friction(0, mode);
@@ -233,9 +264,8 @@
   function tick(now) {
     const dt = time ? Math.min(Math.max((now - time) / 1000, 0.001), 0.033) : 1 / 60;
     time = now;
-    if (effects.trail) {
-      effects.trail.age += dt;
-      if (effects.trail.age > 0.34) effects.trail = null;
+    if (effects.trails.length) {
+      effects.trails = effects.trails.filter(trail => (trail.age += dt) < 0.23);
       dirty = true;
     }
     if (effects.shine > 0) {
@@ -248,7 +278,7 @@
     }
     if (pointer && !state.complete) readPointer(dt);
     else if (keys.size && !state.complete) readKeyboard(dt);
-    else if (state.bubbles.some(bubble => Math.abs(bubble.vx) + Math.abs(bubble.vy) > 0.04 || bubble.squeeze > 0.006 || bubble.warmth > 0)) {
+    else if (state.bubbles.some(bubble => Math.abs(bubble.vx) + Math.abs(bubble.vy) > 0.04 || bubble.squeeze > 0.006 || bubble.warmth > 0 || bubble.rebound > 0)) {
       process(engine.step(state, null, dt));
       dirty = true;
     }
@@ -264,58 +294,69 @@
     requestAnimationFrame(tick);
   }
 
-  function pointerPoint(event) {
-    const point = renderer.point(event.clientX, event.clientY);
+  function pointerPoint(event, rect) {
+    const point = renderer.point(event.clientX, event.clientY, rect);
     return {
       x: Math.max(-96, Math.min(level.width + 96, point.x)),
       y: Math.max(-96, Math.min(level.height + 96, point.y))
     };
   }
 
+  // 部分移动浏览器要到触摸结束才允许启动音频。
+  document.addEventListener('pointerdown', audio.unlock, true);
+  document.addEventListener('touchend', audio.unlock, { capture: true, passive: true });
+  document.addEventListener('keydown', audio.unlock, true);
+  canvas.addEventListener('contextmenu', event => event.preventDefault());
   canvas.addEventListener('pointerdown', event => {
     if (pointer || !event.isPrimary || event.button !== 0 || state.complete) return;
     event.preventDefault();
     canvas.focus({ preventScroll: true });
-    showKeyboard = false;
     keys.clear();
-    audio.unlock();
     const point = pointerPoint(event);
-    pointer = { id: event.pointerId, last: point, pending: [] };
+    pointer = { id: event.pointerId, last: point, pending: [], threshold: event.pointerType === 'touch' ? 1.2 : 0.2 };
     state.hold = 0;
-    canvas.setPointerCapture(event.pointerId);
+    try {
+      canvas.setPointerCapture(event.pointerId);
+    } catch {
+      // 捕获不可用时仍由窗口接收后续移动和抬指。
+    }
     canvas.classList.add('is-dragging');
     effects.tool = { ...point, mode, angle };
     dirty = true;
   });
 
-  canvas.addEventListener('pointermove', event => {
+  function queuePoint(event, rect) {
+    const point = pointerPoint(event, rect);
+    const previous = pointer.pending[pointer.pending.length - 1] || pointer.last;
+    if (Math.hypot(point.x - previous.x, point.y - previous.y) >= pointer.threshold) pointer.pending.push(point);
+  }
+
+  window.addEventListener('pointermove', event => {
     if (!pointer || pointer.id !== event.pointerId || state.complete) return;
-    const samples = event.getCoalescedEvents?.();
-    if (samples?.length) pointer.pending.push(...samples.map(pointerPoint));
-    else pointer.pending.push(pointerPoint(event));
+    const rect = canvas.getBoundingClientRect();
+    for (const sample of event.getCoalescedEvents?.() || []) queuePoint(sample, rect);
+    queuePoint(event, rect);
   });
 
-  canvas.addEventListener('pointerup', event => {
+  window.addEventListener('pointerup', event => {
     if (pointer?.id !== event.pointerId) return;
-    if (!state.complete) pointer.pending.push(pointerPoint(event));
-    releasePointer(true);
+    if (!state.complete) queuePoint(event);
+    releasePointer();
     persist();
   });
 
   function cancelPointer(event) {
     if (pointer?.id !== event.pointerId) return;
-    releasePointer(false);
+    releasePointer();
     persist();
   }
 
-  canvas.addEventListener('pointercancel', cancelPointer);
+  window.addEventListener('pointercancel', cancelPointer);
   canvas.addEventListener('lostpointercapture', cancelPointer);
 
   canvas.addEventListener('keydown', event => {
     if ((!arrows.has(event.key) && event.key !== ' ') || pointer || state.complete) return;
     event.preventDefault();
-    if (!keys.size) audio.unlock();
-    showKeyboard = true;
     keys.add(event.key);
   });
 
@@ -329,18 +370,25 @@
     persist();
   });
 
-  canvas.addEventListener('blur', () => {
-    if (!showKeyboard) return;
-    showKeyboard = false;
+  function stopInput() {
+    releasePointer();
     keys.clear();
     effects.tool = null;
     state.hold = 0;
     audio.friction(0, mode);
     persist();
     dirty = true;
+  }
+
+  canvas.addEventListener('blur', stopInput);
+  window.addEventListener('blur', stopInput);
+  window.addEventListener('pagehide', stopInput);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) stopInput();
   });
 
   toolButtons.forEach(button => button.addEventListener('click', () => {
+    releasePointer();
     mode = button.dataset.tool;
     state.hold = 0;
     updateTool();
@@ -377,22 +425,11 @@
     announce('作品图片已交给浏览器下载。');
   });
 
-  window.addEventListener('pagehide', () => persist());
-  document.addEventListener('visibilitychange', () => {
-    if (!document.hidden) return;
-    releasePointer(true);
-    keys.clear();
-    effects.tool = null;
-    audio.friction(0, mode);
-    dirty = true;
-    persist();
-  });
-
   refreshSettings();
   select(levels.find(item => item.id === profile.current) || levels[0]);
   renderer.resize();
   new ResizeObserver(() => {
-    renderer.resize();
+    if (renderer.resize() && (pointer || keys.size)) stopInput();
     dirty = true;
   }).observe(canvas);
   requestAnimationFrame(tick);

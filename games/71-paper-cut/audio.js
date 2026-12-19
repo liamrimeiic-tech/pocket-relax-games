@@ -6,24 +6,34 @@
   let texture;
   let muted = false;
 
-  function wake() {
+  async function wake() {
     if (muted) return;
-    const AudioContext = root.AudioContext || root.webkitAudioContext;
-    if (!AudioContext) return;
-    if (!context) {
-      context = new AudioContext();
-      master = context.createGain();
-      master.gain.value = .59;
-      master.connect(context.destination);
-      texture = context.createBuffer(1, context.sampleRate * 2, context.sampleRate);
-      const samples = texture.getChannelData(0);
-      let grain = 0;
-      for (let index = 0; index < samples.length; index += 1) {
-        grain = grain * .57 + (Math.random() * 2 - 1) * .43;
-        samples[index] = grain;
+    try {
+      const AudioContext = root.AudioContext || root.webkitAudioContext;
+      if (!AudioContext) return;
+      if (!context || context.state === 'closed') {
+        master = null;
+        texture = null;
+        context = new AudioContext();
       }
+      if (!master) {
+        const output = context.createGain();
+        output.gain.value = .59;
+        texture = context.createBuffer(1, context.sampleRate * 2, context.sampleRate);
+        const samples = texture.getChannelData(0);
+        let grain = 0;
+        for (let index = 0; index < samples.length; index += 1) {
+          grain = grain * .57 + (Math.random() * 2 - 1) * .43;
+          samples[index] = grain;
+        }
+        output.connect(context.destination);
+        master = output;
+      }
+      // 切回前台后，苹果设备也可能报告音频被系统中断。
+      if (context.state === 'suspended' || context.state === 'interrupted') await context.resume();
+    } catch {
+      // 系统暂时不允许发声时，保留下一次手势重试的机会。
     }
-    if (context.state === 'suspended') context.resume().catch(() => {});
   }
 
   function noise(start, duration, frequency, endFrequency, volume, spread = 0) {
@@ -65,7 +75,13 @@
   }
 
   function play(kind, delay = 0) {
-    if (muted || !context) return;
+    if (muted || !master) return;
+    try {
+      if (context.state === 'running') synthesize(kind, delay);
+    } catch { /* 音频节点不可用时继续无声游玩。 */ }
+  }
+
+  function synthesize(kind, delay) {
     const time = context.currentTime + .013 + delay;
     switch (kind) {
       case 'fold':
@@ -101,7 +117,9 @@
 
   function setMuted(value) {
     muted = value;
-    if (master) master.gain.setTargetAtTime(muted ? 0 : .59, context.currentTime, .014);
+    try {
+      if (master) master.gain.setTargetAtTime(muted ? 0 : .59, context.currentTime, .014);
+    } catch { /* 静音标记仍会阻止后续音效。 */ }
   }
 
   root.PaperCutAudio = { wake, play, setMuted };

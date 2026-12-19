@@ -38,7 +38,7 @@
   </header>
 
   <main id="studio" class="studio">
-    <aside class="chapters" aria-label="关卡选择">
+    <aside id="chapters" class="chapters" aria-label="关卡选择">
       <button id="daily" class="daily" type="button">
         <span class="daily-sun" aria-hidden="true">✺</span>
         <span><strong>今日挑战</strong><small id="daily-date"></small></span>
@@ -57,16 +57,17 @@
           <p class="level-kicker"><span id="level-tag"></span><span id="chapter-title"></span></p>
           <h1 id="level-title"></h1>
         </div>
+        <button id="choose-level" class="quiet" type="button" aria-controls="chapters" aria-expanded="false">选关</button>
         <button id="restart" class="quiet restart" type="button"><span aria-hidden="true">↻</span> 重开</button>
       </div>
       <div id="board-shell" class="board-shell">
         <div class="board-head">
-          <span class="board-caption"><i aria-hidden="true"></i> 漆面画板</span>
+          <span class="board-caption"><i aria-hidden="true"></i><span id="board-hint">按住高亮彩条，沿箭头推铲</span></span>
           <span class="frenzy-label" aria-hidden="true">连刮狂热</span>
           <span id="board-size"></span>
         </div>
         <div class="board-wrap">
-          <canvas id="board" width="640" height="640" tabindex="0" aria-label="彩漆画板。用方向键移动刀线，回车试刮。"></canvas>
+          <canvas id="board" width="640" height="640" tabindex="0" aria-describedby="board-hint instruction" aria-label="彩漆画板。按住彩条沿箭头推铲，松手卷起。也可用方向键移动刀线，回车试刮。"></canvas>
           <div id="board-overlay" class="board-overlay" hidden>
             <div class="complete-card">
               <span class="complete-icon" aria-hidden="true">✦</span>

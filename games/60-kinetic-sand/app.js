@@ -21,6 +21,10 @@
   const mask = makeCanvas(texture.width, texture.height);
   const front = makeCanvas(texture.width, texture.height);
   const depth = makeCanvas((width + shiftX) * scale, (height + shiftY) * scale);
+  const grit = makeCanvas(depth.width, depth.height);
+  const pileImage = makeCanvas((width + 2 * pileMargin) * scale, floor * scale);
+  const piled = new Uint16Array(width + 2 * pileMargin);
+  let currentPile;
   const view = { width: 0, height: 0, unit: 1, x: 0, y: 0, ratio: 1 };
   const save = readSave();
   const complete = new Set(save.completed);
@@ -84,7 +88,10 @@
       chips.setAttribute('aria-hidden', 'true');
       chips.style.setProperty('--bands', 'linear-gradient(' + bands.join(',') + ')');
       element.prepend(chips);
-      element.addEventListener('click', () => selectLevel(index));
+      element.addEventListener('click', () => {
+        selectLevel(index);
+        if (canvas.getBoundingClientRect().top < 0) window.scrollTo(0, 0);
+      });
       $('level-list').append(element);
       return element;
     });
@@ -104,6 +111,7 @@
       element.append(label);
       element.dataset.tool = key;
       element.addEventListener('click', () => {
+        releaseInput();
         tool = key;
         notice = '';
         update();
@@ -114,10 +122,11 @@
 
   function selectLevel(index) {
     if (active === index) return;
+    releaseInput();
     active = index;
     model = engine.create(levels[index]);
     tool = 'straight';
-    effect = gesture = cursor = keyboard = null;
+    effect = null;
     notice = '';
     const { level } = model;
     const number = String(index + 1).padStart(2, '0');
@@ -157,6 +166,13 @@
       icon.setAttribute('aria-hidden', 'true');
       element.append(icon);
       element.style.setProperty('--gem', gem.color);
+      // 快划后的第一次轻点可能没有合成点击事件。只在槽内抬指时拾取。
+      element.addEventListener('pointerup', (event) => {
+        if (event.pointerType !== 'touch' || !event.isPrimary || element.disabled) return;
+        const box = element.getBoundingClientRect();
+        if (event.clientX >= box.left && event.clientX <= box.right &&
+            event.clientY >= box.top && event.clientY <= box.bottom) collect(gemIndex);
+      });
       element.addEventListener('click', () => collect(gemIndex));
       $('gem-slots').append(element);
       return element;
@@ -171,19 +187,22 @@
     const collected = state.crystals.filter((gem) => gem.status === 'collected').length;
     const exposed = state.crystals.some((gem) => gem.status === 'exposed');
     const step = molding ? 0 : exposed || state.stage === 'complete' ? 2 : 1;
+    const last = active === levels.length - 1;
+    const instruction = tool === 'scoop' ? '点挖或拖出一条沟，寻找晶核。' : '划过沙块，松手切下较小的一侧。';
     const prompts = {
       fill: ['依次装入彩沙', '从模具底部开始，按亮起的颜色装沙。', '点击亮起的彩沙，从最底层开始。'],
       press: ['压实彩沙', '各层已装好，按下木柄把彩沙夯实。', '按下实木压柄，压紧每一道彩纹。'],
       unmold: ['推出沙块', '彩沙已压实，可以提起模具了。', '提起模具，露出完整的彩沙块。'],
-      slice: ['挑选切沙工具', tools[tool].hint, exposed ? '晶核露出来了，点一下拾进托盘。' : '切开沙块，在彩色切面里找晶核。'],
-      complete: ['晶核已找齐', '这块彩沙已经收工，可以继续下一关。', '托盘里的晶核全部集齐了。']
+      slice: ['挑选切沙工具', tools[tool].hint, exposed ? '点亮起的晶核或下方托盘，把它收好。' : instruction],
+      complete: ['晶核已找齐', last ? '可以回到第一关，或在下方挑一关重玩。' : '下一关 · ' + levels[active + 1].name,
+        '✓ 第 ' + (active + 1) + ' 关完成 · ' + collected + ' 颗晶核已入盘']
     };
     const [title, help, hint] = prompts[state.stage];
     $('control-title').textContent = title;
     $('control-help').textContent = help;
     canvas.parentElement.dataset.stage = state.stage;
     $('scene-hint').textContent = notice || hint;
-    $('sand-status').textContent = molding ? '已装 ' + state.filled + ' / ' + level.layers.length + ' 层'
+    $('sand-status').textContent = state.stage === 'complete' ? '已完成 ' + complete.size + ' / ' + levels.length + ' 关' : molding ? '已装 ' + state.filled + ' / ' + level.layers.length + ' 层'
       : '沙块剩余 ' + Math.round(state.area / state.fullArea * 100) + '%';
     $('gem-count').textContent = '已收集 ' + collected + ' / ' + slots.length + ' 颗';
     $('palette').hidden = !molding;
@@ -233,9 +252,9 @@
     requestFrame();
   }
 
-  function changed() {
+  function changed(rebuild = true) {
     notice = '';
-    faceDirty = true;
+    if (rebuild) faceDirty = true;
     update();
   }
 
@@ -243,12 +262,12 @@
     if (model.press()) {
       audio.play('press');
       effect = { kind: 'press', start: performance.now(), duration: 430 };
-      changed();
+      changed(false);
     } else if (model.unmold()) {
       audio.play('unmold');
       effect = { kind: 'unmold', start: performance.now(), duration: 520 };
       keyboard = null;
-      changed();
+      changed(false);
     } else if (model.state.stage === 'complete') {
       selectLevel((active + 1) % levels.length);
     }
@@ -263,7 +282,7 @@
       writeSave();
       audio.play('complete');
     }
-    changed();
+    changed(false);
   }
 
   function useTool(points) {
@@ -274,7 +293,8 @@
       return;
     }
     audio.play(tool, result.removed / model.state.fullArea, (points[0].x / width - 0.5) * 0.8);
-    effect = { kind: 'cut', start: performance.now(), duration: 590, tool, points, revealed: result.revealed };
+    effect = { kind: 'cut', start: performance.now(), duration: 510, tool, points,
+      revealed: result.revealed, edge: result.edge };
     changed();
   }
 
@@ -293,19 +313,20 @@
 
   function resize() {
     const bounds = canvas.getBoundingClientRect();
+    if (bounds.width !== view.width || bounds.height !== view.height) releaseInput();
     view.width = bounds.width;
     view.height = bounds.height;
     view.ratio = Math.min(2.5, window.devicePixelRatio || 1);
-    view.unit = Math.max(0.1, Math.min(bounds.width / 169, bounds.height / 99));
+    // 上下留出提示条和刀柄的位置，窄屏优先放大可切区域。
+    view.unit = Math.max(0.1, Math.min(bounds.width / 130, (bounds.height - 82) / 75));
     view.x = bounds.width / 2 - (width + shiftX) / 2 * view.unit;
-    view.y = bounds.height * 0.46 - height / 2 * view.unit;
+    view.y = (bounds.height - (floor - shiftY) * view.unit) / 2;
     canvas.width = Math.round(bounds.width * view.ratio);
     canvas.height = Math.round(bounds.height * view.ratio);
     requestFrame();
   }
 
-  function pointer(event) {
-    const bounds = canvas.getBoundingClientRect();
+  function pointer(event, bounds) {
     return {
       x: Math.max(-120, Math.min(210, (event.clientX - bounds.left - view.x) / view.unit)),
       y: Math.max(-120, Math.min(180, (event.clientY - bounds.top - view.y) / view.unit))
@@ -313,7 +334,7 @@
   }
 
   function gemAt(point) {
-    const radius = Math.max(5, 15 / view.unit);
+    const radius = Math.max(5, 22 / view.unit);
     let target = -1;
     let nearest = radius;
     model.state.crystals.forEach((gem, index) => {
@@ -326,62 +347,93 @@
     return target;
   }
 
+  function releaseInput() {
+    const id = gesture?.id;
+    gesture = cursor = keyboard = null;
+    canvas.classList.remove('on-gem');
+    if (id !== undefined && canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id);
+    requestFrame();
+  }
+
+  function sample(event, release = false) {
+    const bounds = canvas.getBoundingClientRect();
+    const line = gesture.line;
+    // 部分浏览器会一次派发多个触点，整批共用一次布局测量。
+    if (!release && event.getCoalescedEvents) {
+      for (const sample of event.getCoalescedEvents()) line.add(pointer(sample, bounds));
+    }
+    line.add(pointer(event, bounds), release);
+    cursor = line.points[line.points.length - 1];
+  }
+
+  document.addEventListener('pointerdown', audio.unlock, { capture: true, passive: true });
+  document.addEventListener('touchend', audio.unlock, { capture: true, passive: true });
+  document.addEventListener('keydown', audio.unlock, true);
+  canvas.addEventListener('contextmenu', (event) => event.preventDefault());
   canvas.addEventListener('pointerdown', (event) => {
-    if (gesture || event.button !== 0 || !['press', 'unmold', 'slice'].includes(model.state.stage)) return;
+    if (gesture || event.isPrimary === false || event.button !== 0 ||
+        !['press', 'unmold', 'slice'].includes(model.state.stage)) return;
     event.preventDefault();
     canvas.focus({ preventScroll: true });
     keyboard = null;
-    canvas.setPointerCapture(event.pointerId);
-    cursor = pointer(event);
-    gesture = { id: event.pointerId, stage: model.state.stage, tool, points: [cursor] };
-    requestFrame();
-  });
-
-  canvas.addEventListener('pointermove', (event) => {
-    cursor = pointer(event);
-    canvas.classList.toggle('on-gem', gemAt(cursor) >= 0);
-    if (gesture?.id === event.pointerId) {
-      const previous = gesture.points[gesture.points.length - 1];
-      if (Math.hypot(cursor.x - previous.x, cursor.y - previous.y) >= 0.65) gesture.points.push(cursor);
+    cursor = pointer(event, canvas.getBoundingClientRect());
+    gesture = { id: event.pointerId, stage: model.state.stage, tool, line: engine.stroke(tool, cursor, view.unit) };
+    try {
+      canvas.setPointerCapture(event.pointerId);
+    } catch {
+      // 捕获不可用时仍由窗口接收画布外的移动和抬指。
     }
     requestFrame();
   });
 
-  canvas.addEventListener('pointerup', (event) => {
+  window.addEventListener('pointermove', (event) => {
+    if (gesture) {
+      if (gesture.id !== event.pointerId) return;
+      sample(event);
+    } else {
+      if (event.pointerType === 'touch' || event.target !== canvas) return;
+      cursor = pointer(event, canvas.getBoundingClientRect());
+      canvas.classList.toggle('on-gem', gemAt(cursor) >= 0);
+    }
+    requestFrame();
+  });
+
+  window.addEventListener('pointerup', (event) => {
     if (gesture?.id !== event.pointerId) return;
-    const { stage, points, tool: dragTool } = gesture;
-    gesture = null;
-    const end = pointer(event);
+    sample(event, true);
+    const { stage, line, tool: dragTool } = gesture;
+    const { points, moved } = line;
     const start = points[0];
-    points.push(end);
-    if (event.pointerType !== 'mouse') cursor = null;
-    const distance = Math.hypot(end.x - start.x, end.y - start.y);
-    const moved = points.some((point) => Math.hypot(point.x - start.x, point.y - start.y) >= 3);
-    if (stage === model.state.stage && stage === 'slice' && tool === dragTool) {
-      const gem = gemAt(end);
+    releaseInput();
+    if (stage !== model.state.stage || dragTool !== tool) return;
+    if (stage === 'slice') {
+      const gem = gemAt(start);
       if (!moved && gem >= 0) collect(gem);
       else if (tool === 'scoop' || moved) useTool(points);
-    } else if (stage === model.state.stage && distance < 6 &&
-               end.x >= -8 && end.x <= width + shiftX && end.y >= -35 && end.y <= height) {
+    } else if (!moved && start.x >= -8 && start.x <= width + shiftX && start.y >= -35 && start.y <= height) {
       advance();
     }
-    requestFrame();
   });
 
-  function endPointer(event) {
-    if (event.type !== 'pointerleave' && gesture?.id === event.pointerId) gesture = null;
-    cursor = null;
-    canvas.classList.remove('on-gem');
-    requestFrame();
+  function cancelPointer(event) {
+    if (gesture?.id === event.pointerId) releaseInput();
   }
-  canvas.addEventListener('pointercancel', endPointer);
-  canvas.addEventListener('lostpointercapture', endPointer);
-  canvas.addEventListener('pointerleave', endPointer);
-  canvas.addEventListener('blur', () => {
-    keyboard = null;
-    requestFrame();
+  window.addEventListener('pointercancel', cancelPointer);
+  canvas.addEventListener('lostpointercapture', cancelPointer);
+  canvas.addEventListener('pointerleave', () => {
+    if (!gesture && cursor) releaseInput();
+  });
+  canvas.addEventListener('blur', releaseInput);
+  window.addEventListener('blur', releaseInput);
+  window.addEventListener('pagehide', releaseInput);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      lastTime = 0;
+      releaseInput();
+    }
   });
   canvas.addEventListener('keydown', (event) => {
+    if (gesture) return;
     if (event.code === 'Space' && ['press', 'unmold'].includes(model.state.stage)) {
       event.preventDefault();
       if (!event.repeat) advance();
@@ -414,7 +466,8 @@
 
   function historyAction(action) {
     if (!model[action]()) return;
-    effect = gesture = null;
+    releaseInput();
+    effect = null;
     changed();
   }
   $('undo').addEventListener('click', () => historyAction('undo'));
@@ -431,7 +484,8 @@
     writeSave();
   });
   nextButton.addEventListener('click', advance);
-  motionQuery.addEventListener('change', preferences);
+  if (motionQuery.addEventListener) motionQuery.addEventListener('change', preferences);
+  else motionQuery.addListener(preferences);
 
   function tint(hex, light) {
     const value = Number.parseInt(hex.slice(1), 16);
@@ -493,17 +547,47 @@
       c.fillRect(0, start * scale, texture.width, 1.8);
       c.fillStyle = '#40274727';
       c.fillRect(0, end * scale - 2, texture.width, 2);
+      // 每层的压纹与粗细砂粒一次绘好，拖刀时复用同一块纹理。
+      for (let row = 1; row < (end - start) * 2; row++) {
+        const seed = index * 211 + row;
+        const base = (start + row / 2) * scale;
+        c.beginPath();
+        for (let x = 0; x <= texture.width + 3; x += 4) {
+          const y = base + Math.sin(x * 0.029 + seed) * 1.2 + random(seed + x) * 1.6;
+          if (x) c.lineTo(x, y);
+          else c.moveTo(x, y);
+        }
+        c.lineWidth = 0.8 + random(seed) * 1.8;
+        c.strokeStyle = row % 3 ? '#fff2' : '#40254417';
+        c.stroke();
+      }
       for (let speck = 0; speck < width * (end - start) * 9; speck++) {
         const seed = 1 + speck * 7 + index * 47101;
         const x = random(seed) * texture.width;
         const y = (start + random(seed + 1) * (end - start)) * scale;
-        const size = 0.48 + random(seed + 2) * 1.7;
+        const size = speck % 17 ? 0.48 + random(seed + 2) * 1.7 : 2.6 + random(seed + 2);
+        if (size > 2.5) {
+          c.globalAlpha = 0.42;
+          c.fillStyle = color.dark;
+          c.fillRect(x + 0.6, y + 1, size, size * 0.8);
+        }
         c.fillStyle = color.speck[Math.floor(random(seed + 3) * 4)];
         c.globalAlpha = 0.28 + random(seed + 4) * 0.52;
         c.fillRect(x, y, size, size * (0.55 + random(seed + 5) * 0.8));
       }
       c.globalAlpha = 1;
     });
+  }
+
+  function makeGrit() {
+    const g = grit.getContext('2d');
+    g.scale(scale, scale);
+    for (let seed = 3; seed < 17500; seed += 3) {
+      const x = random(seed) * (width + shiftX);
+      const y = random(seed + 1) * (height + shiftY);
+      g.fillStyle = random(seed + 2) > 0.48 ? '#fff5' : '#39254731';
+      g.fillRect(x, y, 0.19 + random(seed + 4) * 0.36, 0.18 + random(seed + 5) * 0.21);
+    }
   }
 
   function makeFace() {
@@ -529,32 +613,74 @@
     f.drawImage(texture, 0, 0);
     f.globalCompositeOperation = 'destination-in';
     f.drawImage(mask, 0, 0);
+    // 仅给新露出的边缘压一道暗边和细亮边，撤回时随沙面一起重建。
+    if (model.state.cuts) {
+      f.globalCompositeOperation = 'source-atop';
+      f.save();
+      f.scale(scale, scale);
+      const bare = (i) => model.state.original[i] && !field[i];
+      for (let i = 0; i < field.length; i++) {
+        if (!field[i]) continue;
+        const x = i % width;
+        const y = Math.floor(i / width);
+        const left = x && bare(i - 1);
+        const right = x < width - 1 && bare(i + 1);
+        const top = bare(i - width);
+        const bottom = bare(i + width);
+        if (!left && !right && !top && !bottom) continue;
+        f.fillStyle = '#39203d39';
+        if (left || right) f.fillRect(x + (left ? 0 : -0.16), y, 1.16, 1);
+        if (top || bottom) f.fillRect(x, y + (top ? 0 : -0.16), 1, 1.16);
+        f.fillStyle = '#fffC';
+        if (left || right) f.fillRect(x + (left ? 0 : 0.5), y, 0.5, 1);
+        if (top || bottom) f.fillRect(x, y + (top ? 0 : 0.5), 1, 0.5);
+      }
+      f.restore();
+    }
     f.globalCompositeOperation = 'source-over';
 
     d.clearRect(0, 0, depth.width, depth.height);
     d.save();
     d.scale(scale, scale);
     d.translate(0, shiftY);
+    // 用附近沙粒的分布估计坡度，弧形切面不会随每格台阶交替明暗。
+    function facet(x, y, color) {
+      let right = 0;
+      let up = 0;
+      for (let offset = -2; offset <= 2; offset++) {
+        const row = y + offset;
+        const col = x + offset;
+        if (row >= 0 && row < height) {
+          if (x >= 2 && field[row * width + x - 2]) right++;
+          if (x + 2 < width && field[row * width + x + 2]) right--;
+        }
+        if (col >= 0 && col < width) {
+          if (field[(y + 2) * width + col]) up++;
+          if (field[(y - 2) * width + col]) up--;
+        }
+      }
+      const light = Math.max(0, up) / (Math.max(0, right) + Math.max(0, up) || 1);
+      return tint(color.base, light * 0.61 - 0.23);
+    }
     for (let y = 0; y < height; y++) {
       for (let x = width - 1; x >= 0; x--) {
         const index = y * width + x;
         const color = colors[field[index] - 1];
         if (!color) continue;
-        if (x === width - 1 || !field[index + 1]) {
-          polygon(d, [[x + 1, y], [x + 1 + shiftX, y - shiftY], [x + 1 + shiftX, y + 1.08 - shiftY], [x + 1, y + 1.08]], color.dark);
+        const side = x === width - 1 || !field[index + 1];
+        const top = !y || !field[index - width];
+        if (!side && !top) continue;
+        const shade = facet(x, y, color);
+        if (side) {
+          polygon(d, [[x + 1, y], [x + 1 + shiftX, y - shiftY], [x + 1 + shiftX, y + 1.08 - shiftY], [x + 1, y + 1.08]], shade);
         }
-        if (!y || !field[index - width]) {
-          polygon(d, [[x, y], [x + shiftX, y - shiftY], [x + 1.12 + shiftX, y - shiftY], [x + 1.12, y]], color.light);
+        if (top) {
+          polygon(d, [[x, y], [x + shiftX, y - shiftY], [x + 1.12 + shiftX, y - shiftY], [x + 1.12, y]], shade);
         }
       }
     }
     d.globalCompositeOperation = 'source-atop';
-    for (let seed = 3; seed < 17500; seed += 3) {
-      const x = random(seed) * (width + shiftX);
-      const y = random(seed + 1) * (height + shiftY) - shiftY;
-      d.fillStyle = random(seed + 2) > 0.48 ? '#fff5' : '#39254731';
-      d.fillRect(x, y, 0.16 + random(seed + 1) * 0.2, 0.14);
-    }
+    d.drawImage(grit, 0, -shiftY, width + shiftX, height + shiftY);
     d.restore();
   }
 
@@ -567,7 +693,7 @@
     c.scale(1, 0.42);
     oval(c, 44, 64, 76, 46, shadow);
     c.restore();
-    const lip = c.createLinearGradient(0, 74, 0, 83);
+    const lip = c.createLinearGradient(0, 76, 0, 83);
     lip.addColorStop(0, '#ffffff');
     lip.addColorStop(1, '#d9d9e7');
     const surface = c.createLinearGradient(0, 34, 25, 79);
@@ -575,7 +701,7 @@
     surface.addColorStop(0.45, '#fbfafd');
     surface.addColorStop(1, '#fff');
     c.save();
-    c.transform(1, 0, -0.28, 0.63, 11, 31);
+    c.transform(0.79, 0, -0.19, 0.51, 18, 31);
     c.lineWidth = 0.45;
     rounded(c, -17, 14, 137, 69, 8, lip, '#fff9');
     rounded(c, -17, 10, 137, 68, 8, surface, '#fff');
@@ -595,7 +721,7 @@
   function drawSamples(c) {
     colors.forEach((color, index) => {
       const x = width / 2 + (index - (colors.length - 1) / 2) * 16;
-      const y = 68.8 + (index % 2) * 1.1;
+      const y = 64.6 + (index % 2) * 1.1;
       const used = index >= colors.length - model.state.filled;
       c.save();
       c.globalAlpha = used ? 0.24 : 1;
@@ -671,6 +797,7 @@
     const move = effect?.kind === 'press' && !reducedMotion ? Math.sin(Math.PI * time) * 3 : 0;
     c.save();
     c.translate(width / 2 + 4, (pressed ? -0.5 : -4.5) + move);
+    c.scale(1, Math.min(1, (view.y / view.unit - 7) / 22));
     const wood = c.createLinearGradient(0, -6, 0, 2);
     wood.addColorStop(0, '#f5d4a9');
     wood.addColorStop(0.5, '#cb9668');
@@ -695,23 +822,33 @@
   }
 
   function drawPile(c) {
-    model.state.pile.forEach((column, slot) => {
-      const x = slot - pileMargin;
-      for (let grain = 0; grain < column.length; grain++) {
+    // 只补画刚落稳的沙粒。撤回和重装会换掉沙堆数组，此时整堆重画。
+    const g = pileImage.getContext('2d');
+    if (currentPile !== model.state.pile) {
+      currentPile = model.state.pile;
+      piled.fill(0);
+      g.setTransform(scale, 0, 0, scale, 0, 0);
+      g.clearRect(0, 0, piled.length, floor);
+    }
+    currentPile.forEach((column, slot) => {
+      for (let grain = piled[slot]; grain < column.length; grain++) {
         const color = colors[column[grain] - 1];
         const speck = random(slot * 383 + grain * 37);
-        c.fillStyle = color.speck[Math.floor(speck * 4)];
-        c.fillRect(x - speck * 0.22, floor - (grain + 1) * 0.34, 1.04, 0.46 + speck * 0.22);
+        g.fillStyle = color.speck[Math.floor(speck * 4)];
+        g.fillRect(slot - speck * 0.22, floor - (grain + 1) * 0.34, 1.04, 0.46 + speck * 0.22);
       }
+      piled[slot] = column.length;
     });
+    c.drawImage(pileImage, -pileMargin, 0, piled.length, floor);
   }
 
   function drawFalling(c) {
     for (const grain of model.state.falling) {
       const color = colors[grain.layer - 1];
-      const size = grain.delay > 0 ? 1.06 : 0.69 + 0.41 * grain.tint;
+      const loose = Math.min(1, Math.max(0, grain.vy) / 16);
+      const size = 1.06 - loose * (0.55 - 0.46 * grain.tint);
       const trail = reducedMotion ? 0 : Math.max(0, grain.vy) * 0.013 * grain.tint;
-      c.fillStyle = grain.delay > 0 && grain.tint > 0.24 ? color.base : color.speck[Math.floor(grain.tint * 4)];
+      c.fillStyle = loose < 0.28 && grain.tint > 0.24 ? color.base : color.speck[Math.floor(grain.tint * 4)];
       c.fillRect(grain.x - size / 2, grain.y - size / 2 - trail, size, size + trail);
     }
   }
@@ -804,8 +941,13 @@
           if (t === from) c.moveTo(x, y);
           else c.lineTo(x, y);
         }
+        if (!actual) {
+          c.strokeStyle = '#35204140';
+          c.lineWidth = 2.45;
+          c.stroke();
+        }
         c.strokeStyle = '#fff';
-        c.lineWidth = actual ? 0.56 : 1.32;
+        c.lineWidth = actual ? 0.56 : 1.12;
         c.stroke();
         if (!actual) {
           c.setLineDash([1.5, 1.2]);
@@ -827,6 +969,51 @@
     c.restore();
   }
 
+  function drawBlock(c, time) {
+    c.save();
+    const pressing = gesture?.stage === 'slice' && gesture.line.moved;
+    const rebound = effect?.kind === 'cut' && time < 0.36;
+    if (!reducedMotion && (pressing || rebound)) {
+      const points = pressing ? gesture.line.points : effect.points;
+      const key = pressing ? tool : effect.tool;
+      const end = points[points.length - 1];
+      const blade = key !== 'scoop' && engine.blade(points[0], end, key);
+      // 沿刀锋法线微压，松手后恢复。只改变画面，不改变命中坐标。
+      const pressure = pressing ? 0.014 : 0.026 * (1 - time / 0.36) ** 2;
+      const angle = blade ? Math.atan2(blade.uy, blade.ux) : 0;
+      c.translate(width / 2, height / 2 + pressure * 20);
+      c.rotate(angle);
+      c.scale(1 + pressure * 0.28, 1 - pressure);
+      c.rotate(-angle);
+      c.translate(-width / 2, -height / 2);
+    }
+    c.drawImage(depth, 0, -shiftY, width + shiftX, height + shiftY);
+    c.drawImage(front, 0, 0, width, height);
+    c.restore();
+  }
+
+  function drawChips(c, time) {
+    const { edge } = effect;
+    const stride = Math.max(1, Math.ceil(edge.length / 64));
+    for (let i = 0; i < edge.length; i += stride) {
+      const { x, y, nx, ny, layer } = edge[i];
+      const seed = i * 13 + model.state.cuts * 107;
+      const t = (time - random(seed) * 0.14) * 1.2;
+      if (t < 0 || t >= 1) continue;
+      const speed = 5 + random(seed + 1) * 11;
+      const px = x + (random(seed + 2) * 9 - 4.5 - nx * speed) * t;
+      const py = y - (ny * speed * 0.65 + 3 + random(seed + 3) * 12) * t + 24 * t * t;
+      if (py > floor) continue;
+      const size = 0.32 + random(seed + 4) * 0.63;
+      c.globalAlpha = Math.min(1, (1 - t) * 2.5);
+      c.fillStyle = colors[layer - 1].dark;
+      c.fillRect(px, py, size, size);
+      c.fillStyle = colors[layer - 1].light;
+      c.fillRect(px, py - 0.15, size * 0.82, size * 0.65);
+    }
+    c.globalAlpha = 1;
+  }
+
   function drawEffect(c, time) {
     if (!effect) return;
     if (effect.kind === 'fill' && !reducedMotion) {
@@ -842,8 +1029,9 @@
       }
       c.globalAlpha = 1;
     } else if (effect.kind === 'cut') {
-      drawGuide(c, effect.tool, effect.points, (1 - time) * 0.78, true);
       if (!reducedMotion) {
+        drawGuide(c, effect.tool, effect.points, (1 - time) * 0.82, true);
+        drawChips(c, time);
         for (const index of effect.revealed) {
           const gem = model.state.crystals[index];
           c.globalAlpha = (1 - time) * 0.8;
@@ -873,7 +1061,7 @@
     if (lastTime) model.tick((now - lastTime) / 1000, reducedMotion);
     lastTime = now;
     if (faceDirty) makeFace();
-    if (effect && now >= effect.start + effect.duration) effect = null;
+    if (effect && (reducedMotion || now >= effect.start + effect.duration)) effect = null;
     const time = effect ? Math.max(0, (now - effect.start) / effect.duration) : 0;
     const c = context;
     c.setTransform(view.ratio, 0, 0, view.ratio, 0, 0);
@@ -884,8 +1072,7 @@
 
     const stage = model.state.stage;
     const molding = ['fill', 'press', 'unmold'].includes(stage);
-    c.drawImage(depth, 0, -shiftY, width + shiftX, height + shiftY);
-    c.drawImage(front, 0, 0, width, height);
+    drawBlock(c, time);
     if (molding) {
       drawMold(c, 0, 1, true);
       drawSamples(c);
@@ -895,16 +1082,19 @@
       drawFalling(c);
       if (effect?.kind === 'unmold' && !reducedMotion) drawMold(c, 28 * time, (1 - time) ** 2);
       for (const gem of model.state.crystals) {
-        if (gem.status === 'exposed') drawGem(c, gem, gem.x + 0.5, gem.y + 0.5, 2.95);
+        if (gem.status === 'exposed') {
+          const size = Math.max(3.3, 10 / view.unit);
+          drawGem(c, gem, gem.x + 0.5, gem.y + 0.5, size);
+        }
       }
     }
     drawEffect(c, time);
 
     if (stage === 'slice') {
       if (gesture?.stage === 'slice') {
-        drawGuide(c, tool, gesture.points, 1);
+        drawGuide(c, tool, gesture.line.points, 1);
         if (tool !== 'scoop' && cursor) {
-          const start = gesture.points[0];
+          const start = gesture.line.points[0];
           const moving = Math.hypot(cursor.x - start.x, cursor.y - start.y) > 3;
           drawBladeCursor(c, cursor, moving ? Math.atan2(cursor.y - start.y, cursor.x - start.x) + 2.55 : undefined);
         }
@@ -921,6 +1111,7 @@
     else lastTime = 0;
   }
 
+  makeGrit();
   createControls();
   if (!save.sound) audio.setEnabled(false);
   preferences();

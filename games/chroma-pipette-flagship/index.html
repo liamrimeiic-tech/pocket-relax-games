@@ -54,14 +54,18 @@
         <div class="panel-heading">
           <h2 id="board-title"><span class="heading-icon" aria-hidden="true">▦</span>虹吸画板</h2>
           <div class="progress-copy"><span>净釉进度</span><strong id="progress-count">0 / 0</strong></div>
+          <button id="restart" class="text-button"><span aria-hidden="true">↻</span> 重来</button>
         </div>
         <progress id="board-progress" aria-label="净釉进度" value="0" max="1"></progress>
         <div class="board-mat">
-          <div class="board-top"><span id="board-size"></span><button id="restart" class="text-button"><span aria-hidden="true">↻</span> 重来</button></div>
+          <div class="board-top" id="aim-bar" hidden>
+            <button id="cancel-aim" class="text-button">取消</button>
+            <button id="confirm-aim" class="primary" disabled>点选描边瓷格预览</button>
+          </div>
           <canvas id="board" tabindex="0" aria-label="虹吸画板。选用吸清道具后，可以用方向键选格，回车确认。"></canvas>
-          <div class="board-under"><span><i class="tile-key"></i>净釉瓷底</span><span id="gold-key" hidden><b aria-hidden="true">✦</b> 金釉扩裂格</span></div>
+          <div class="board-under"><span id="board-size"></span><span><i class="tile-key"></i>净釉瓷底</span></div>
         </div>
-        <div id="legend" class="legend" aria-label="画板剩余颜色"></div>
+        <div id="legend" class="legend" aria-label="画板剩余颜色"><span id="gold-key" hidden><b aria-hidden="true">✦</b> 金釉扩裂格</span></div>
         <div class="rack">
           <div class="panel-heading"><h2><span class="heading-icon" aria-hidden="true">♧</span>玻璃滴管槽</h2><span id="rack-count" class="subtle"></span></div>
           <div id="slots" class="slots"></div>
@@ -70,7 +74,7 @@
 
       <aside class="control-column" aria-label="游戏操作">
         <section class="panel queue-panel" aria-labelledby="queue-title">
-          <div class="panel-heading"><h2 id="queue-title"><span class="heading-icon" aria-hidden="true">≡</span>滴管队列</h2><span id="queue-total" class="subtle"></span></div>
+          <div class="panel-heading"><h2 id="queue-title"><span class="heading-icon" aria-hidden="true">≡</span>滴管队列</h2><span id="queue-tip"></span><span id="queue-total" class="subtle"></span></div>
           <div id="queues" class="queues"></div>
           <button id="take" class="primary take-button" disabled><span id="take-label">选一张队首滴管</span><span aria-hidden="true">↗</span></button>
           <p id="status" class="queue-hint" role="status"></p>

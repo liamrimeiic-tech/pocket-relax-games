@@ -10,7 +10,8 @@
   const tools = Object.freeze({
     blade: { name: '软胶刮板', short: '大面积推赶', detail: '按住刮板，往最近的膜边推。', span: 57, reach: 23 },
     fine: { name: '精准挤泡', short: '边角细小气泡', detail: '用窄刃推走边角的小气泡，或停在气泡旁向膜边压导。', span: 24, reach: 26 },
-    heat: { name: '热风抚平', short: '长按抚平微泡', detail: '罩住细小气泡并停留片刻。较大的气泡请先推向膜边。', span: 38, reach: 38 }
+    heat: { name: '热风抚平', short: '长按抚平微泡', detail: '罩住细小气泡并停留片刻。较大的气泡请先推向膜边。',
+      span: 38, reach: 38, maxRadius: 10, warmup: 0.16, threshold: 0.76 }
   });
 
   // 颜色依次用于底色、深色、主色、辅色和反光。每件作品使用独立气泡配方。

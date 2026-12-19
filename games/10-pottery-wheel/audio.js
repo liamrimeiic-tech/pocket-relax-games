@@ -9,6 +9,19 @@
     let enabled = false;
     let running = false;
 
+    // 系统中断、设备占用或节点创建失败时，丢弃未完成的音路，下次手势再试。
+    function safe(play) {
+      return (...args) => {
+        try {
+          play(...args);
+        } catch {
+          const failed = context;
+          context = master = wheel = slide = slideFilter = null;
+          try { failed?.close()?.catch(() => {}); } catch { /* 音频设备已不可用。 */ }
+        }
+      };
+    }
+
     function start() {
       const AudioContext = globalThis.AudioContext || globalThis.webkitAudioContext;
       if (!AudioContext || context) return;
@@ -53,25 +66,33 @@
       if (!context) return;
       set(master.gain, enabled ? 0.45 : 0);
       set(wheel.gain, running ? 0.069 : 0, 0.23);
-      if (!running) set(slide.gain, 0);
+      if (!enabled || !running) {
+        slide.gain.cancelScheduledValues(context.currentTime);
+        set(slide.gain, 0);
+      }
     }
 
     function unlock() {
-      if (!enabled) return;
+      if (!enabled || context?.state === 'running') return;
+      if (context?.state === 'closed') context = null;
       start();
-      if (context?.state === 'suspended') context.resume().catch(() => {});
+      // Safari 从后台回来也可能处于系统中断状态，须在用户手势内同步发起恢复。
+      if (!context) return;
+      if (context.state !== 'running') context.resume()?.catch(() => {});
       configure(enabled, running);
     }
 
     function movement(strength) {
-      if (!context) return;
+      if (!enabled || !running || context?.state !== 'running') return;
+      slide.gain.cancelScheduledValues(context.currentTime);
       set(slide.gain, Math.min(0.42, strength * 13), 0.03);
       set(slideFilter.frequency, 260 + Math.min(340, strength * 5500), 0.05);
       slide.gain.setTargetAtTime(0, context.currentTime + 0.09, 0.12);
     }
 
     function chime(frequencies, duration, volume) {
-      if (!context || !enabled) return;
+      // 中断期间不积压提示音，避免恢复后多次同时响起。
+      if (!enabled || context?.state !== 'running') return;
       frequencies.forEach((frequency, i) => {
         const now = context.currentTime + i * 0.09;
         const voice = context.createOscillator();
@@ -87,9 +108,9 @@
       });
     }
 
-    return { configure, unlock, movement,
-      pour: () => chime([225, 190, 155], 0.43, 0.054),
-      fire: () => chime([294, 440, 587], 0.77, 0.11),
+    return { configure: safe(configure), unlock: safe(unlock), movement: safe(movement),
+      pour: safe(() => chime([225, 190, 155], 0.43, 0.054)),
+      fire: safe(() => chime([294, 440, 587], 0.77, 0.11)),
     };
   }
 

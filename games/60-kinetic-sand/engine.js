@@ -31,6 +31,29 @@
     return ((seed ^ (seed >>> 16)) >>> 0) / 4294967296;
   }
 
+  // 用屏幕像素区分轻点和拖动。刀具只保留两个端点，挖勺保留弯折路径。
+  function stroke(tool, start, unit) {
+    const points = [start];
+    let moved = false;
+    const threshold = Math.max(3, 7 / unit);
+    function add(point, release = false) {
+      if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) return;
+      const last = points[points.length - 1];
+      const step = Math.hypot(point.x - last.x, point.y - last.y);
+      const reach = Math.hypot(point.x - start.x, point.y - start.y);
+      if (!moved && reach < threshold) return;
+      if (tool === 'scoop') {
+        if (step >= 0.55 || (release && step > 0)) points.push(point);
+      } else {
+        // 抬指时的小幅回弹沿用最后的预览，快划只有首尾两点时直接落刀。
+        if (moved && step * unit < (release ? 4 : 0.8)) return;
+        points[1] = point;
+      }
+      moved = true;
+    }
+    return { points, add, get moved() { return moved; } };
+  }
+
   function blade(start, end, tool) {
     const dx = end.x - start.x;
     const dy = end.y - start.y;
@@ -67,7 +90,7 @@
       const sign = side < 0 ? 1 : 2;
       signs[index] = sign;
       sides[sign - 1].push(index);
-      if (along >= -1 && along <= cut.length + 1 && Math.abs(side) < 1.5) touched = true;
+      if (along >= -3 && along <= cut.length + 3 && Math.abs(side) < 1.5) touched = true;
       if ((x && signs[index - 1] && signs[index - 1] !== sign) ||
           (y && signs[index - width] && signs[index - width] !== sign)) crosses = true;
     }
@@ -96,7 +119,8 @@
     for (let index = 1; index < points.length; index++) {
       const previous = points[index - 1];
       const next = points[index];
-      const steps = Math.min(width + height, Math.ceil(Math.hypot(next.x - previous.x, next.y - previous.y) / 3));
+      // 相邻采样之间补齐勺印，跨过整块彩沙的快划也不会留缝。
+      const steps = Math.min(2 * (width + height), Math.ceil(Math.hypot(next.x - previous.x, next.y - previous.y) / 1.5));
       for (let step = 1; step <= steps; step++) {
         const t = step / steps;
         stamp({ x: previous.x + (next.x - previous.x) * t, y: previous.y + (next.y - previous.y) * t });
@@ -186,22 +210,29 @@
       if (!result?.indices.length) return null;
       remember();
       const origin = points[0];
+      const edge = [];
+      for (const index of result.indices) state.field[index] = 0;
       for (const index of result.indices) {
         const x = index % width + 0.5;
         const y = Math.floor(index / width) + 0.5;
         const cluster = Math.floor(x / 5) + width * Math.floor(y / 7) + state.cuts * 179;
         const texture = random(index + state.cuts * 401);
-        const delay = 0.08 + random(cluster) * 0.31 + Math.min(0.24, Math.hypot(x - origin.x, y - origin.y) * 0.003);
+        // 只让紧贴新断面的沙先松开，外侧仍按小团缓落。
+        const nx = Number(x < width - 1 && !!state.field[index + 1]) - Number(x >= 1 && !!state.field[index - 1]);
+        const ny = Number(!!state.field[index + width]) - Number(!!state.field[index - width]);
+        const layer = original[index];
+        if (nx || ny) edge.push({ x, y, nx, ny, layer });
+        const delay = nx || ny ? 0.065 + texture * 0.045
+          : 0.09 + random(cluster) * 0.24 + Math.min(0.18, Math.hypot(x - origin.x, y - origin.y) * 0.002);
         state.falling.push({
-          x, y, layer: state.field[index], delay, vy: -1 + texture * 2.2,
+          x, y, layer, delay, vy: -1 + texture * 2.2,
           vx: result.drift * (5 + 11 * random(cluster + 439)) + (texture - 0.5) * 10,
           tint: texture
         });
-        state.field[index] = 0;
       }
       state.cuts++;
       state.area -= result.indices.length;
-      return { removed: result.indices.length, revealed: expose() };
+      return { removed: result.indices.length, revealed: expose(), edge };
     }
 
     function collect(index) {
@@ -233,14 +264,15 @@
       if (!state.falling.length || !Number.isFinite(dt) || dt <= 0) return;
       const elapsed = Math.min(dt, 0.18);
       const steps = Math.ceil(elapsed / (1 / 45));
+      const time = elapsed / steps;
+      const damping = Math.exp(-time * (reducedMotion ? 6.8 : 2.8));
       for (let step = 0; step < steps; step++) {
-        const time = elapsed / steps;
         let active = 0;
         for (const grain of state.falling) {
           if (grain.delay > 0) grain.delay -= time;
           else {
             grain.vy = Math.min(reducedMotion ? 34 : 56, grain.vy + time * (reducedMotion ? 37 : 54));
-            grain.vx *= Math.exp(-time * (reducedMotion ? 6.8 : 2.8));
+            grain.vx *= damping;
             grain.x = Math.max(-pileMargin, Math.min(width + pileMargin - 0.01, grain.x + grain.vx * time));
             grain.y += grain.vy * time;
             const column = Math.floor(grain.x) + pileMargin;
@@ -268,5 +300,5 @@
     };
   }
 
-  return { width, height, pileMargin, floor, scoopRadius, tools, build, blade, random, create };
+  return { width, height, pileMargin, floor, scoopRadius, tools, build, blade, stroke, random, create };
 });

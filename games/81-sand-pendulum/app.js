@@ -11,9 +11,9 @@
   const CY = 314;
   const RX = 214;
   const RY = 198;
-  const CATCH = 0.085;
   const $ = (id) => document.getElementById(id);
   const canvas = $('sand-tray');
+  const grip = $('grip');
   const context = canvas.getContext('2d');
   const workbench = $('workbench');
   const screenMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -27,6 +27,10 @@
   let color = state.level.color;
   let preview;
   let pointer = null;
+  let rimTap = null;
+  let paused = false;
+  let viewWidth = WIDTH;
+  let pixelsPerUnit = 1;
   let showGuide = true;
   let muted = false;
   let reduced = screenMotion.matches;
@@ -197,6 +201,8 @@
     ring(ctx, CX, CY, 243, 223, '#e4a77182', 1.1);
     ring(ctx, CX, CY, 238, 219, '#2a150f', 1.2);
     ring(ctx, CX, CY, 235, 216, '#ad75458c', 1);
+    ring(ctx, CX, CY, 231, 213, '#180f0a99', 3.8);
+    ring(ctx, CX, CY - 1, 231, 213, '#e1a96854', 1);
     ring(ctx, CX, CY, 222, 206, '#28160f', 5);
     ring(ctx, CX, CY, 221, 205, '#d6a270ba', 1.3);
 
@@ -220,6 +226,17 @@
       ctx.fillStyle = shade;
       ctx.fill();
     }
+    // 左上方入光，木沿内侧和砂粒背面压暗。盘底只在启动时绘制一次。
+    for (let i = 0; i < 3600; i++) {
+      const x = CX + (rand() - 0.5) * 436;
+      const y = CY + (rand() - 0.5) * 404;
+      const size = 0.6 + rand() * 1.1;
+      ctx.fillStyle = '#100c098c';
+      ctx.fillRect(x + 0.7, y + 0.9, size, size * 0.8);
+      ctx.fillStyle = '#e9c69341';
+      ctx.fillRect(x, y, size, size * 0.6);
+    }
+    ring(ctx, CX + 4, CY + 6, 221, 205, '#130d0966', 12);
     for (let i = 0; i < 21; i++) {
       const inset = i * 2;
       ring(ctx, CX, CY, RX + 4 - inset, RY + 4 - inset, '#0d0a0812', 1.4);
@@ -265,6 +282,25 @@
     const target = engine.launchPoint(state.level);
     const point = project(target.x, target.y);
     const locked = pointer?.locked;
+    if (pointer) {
+      const tip = project(state.x, state.y);
+      const radius = pointer.radius;
+      ctx.save();
+      if (!locked) {
+        ctx.setLineDash([3, 7]);
+        ctx.strokeStyle = '#ffda8e99';
+        ctx.lineWidth = 1.6;
+        line(ctx, tip.x, tip.y, point.x, point.y);
+        ctx.setLineDash([]);
+      }
+      ring(ctx, point.x, point.y, radius, radius, '#ffdc8959', 2);
+      ctx.beginPath();
+      ctx.arc(point.x, point.y, radius, -Math.PI / 2, Math.PI * (pointer.accuracy * 2 - 0.5));
+      ctx.strokeStyle = '#ffe3a0';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      ctx.restore();
+    }
     if (locked) {
       ellipse(ctx, point.x, point.y, 19, 19);
       ctx.fillStyle = '#e6b56838';
@@ -284,27 +320,41 @@
       ctx.clearRect(0, 0, WIDTH, HEIGHT);
       drawn = 0;
     }
-    const rand = random(7193 + drawn * 431);
+    ctx.lineCap = 'round';
     while (drawn < state.trail.length) {
+      // 按落砂顺序取样，刷新率不会改变同一把砂的颗粒位置。
+      const rand = random(7193 + drawn * 431);
       const grain = state.trail[drawn++];
       const mineral = engine.COLORS[grain.color];
       const start = project(grain.x0, grain.y0);
       const end = project(grain.x, grain.y);
-      const width = 0.80 + grain.width * 0.43;
-      ctx.lineCap = 'round';
-      ctx.lineWidth = width + 1;
-      ctx.strokeStyle = mineral.shadow + '70';
-      line(ctx, start.x + 0.8, start.y + 1, end.x + 0.8, end.y + 1);
-      ctx.lineWidth = width * 0.71;
-      ctx.strokeStyle = mineral.body + 'a8';
+      const length = Math.hypot(end.x - start.x, end.y - start.y);
+      // 单位长度落砂越多，砂脊越高，转弯处自然变厚。
+      const pile = Math.min(1, grain.amount * 72 / (0.8 + length));
+      const width = 0.95 + grain.width * 0.49 + pile * 1.45;
+      const depth = 0.55 + pile;
+      ctx.lineWidth = width + 1.2;
+      ctx.strokeStyle = '#150e0a88';
+      line(ctx, start.x + depth, start.y + depth * 1.3, end.x + depth, end.y + depth * 1.3);
+      ctx.lineWidth = width + 0.6;
+      ctx.strokeStyle = mineral.shadow + 'd9';
+      line(ctx, start.x + 0.4, start.y + 0.5, end.x + 0.4, end.y + 0.5);
+      ctx.lineWidth = width * 0.85;
+      ctx.strokeStyle = mineral.body + 'dd';
       line(ctx, start.x, start.y, end.x, end.y);
-      const count = Math.max(1, Math.round(grain.amount * 120));
+      ctx.strokeStyle = mineral.light + 'be';
+      ctx.lineWidth = width * 0.34;
+      const crest = width * 0.19;
+      line(ctx, start.x - crest, start.y - crest, end.x - crest, end.y - crest);
+      const count = Math.max(1, Math.round(grain.amount * 175));
       for (let i = 0; i < count; i++) {
         const fraction = rand();
         const x = start.x + (end.x - start.x) * fraction + (rand() * 2 - 1) * width;
         const y = start.y + (end.y - start.y) * fraction + (rand() * 2 - 1) * width * 0.74;
-        const size = 0.38 + rand() * 1.20;
-        ctx.fillStyle = i % 2 === 0 ? mineral.light + 'bd' : mineral.body + '9f';
+        const size = 0.45 + rand() * 1.12;
+        ctx.fillStyle = '#1e120e94';
+        ctx.fillRect(x + 0.46, y + 0.65, size, size * 0.88);
+        ctx.fillStyle = i % 2 === 0 ? mineral.light + 'd9' : mineral.body + 'bb';
         ctx.fillRect(x, y, size, size * 0.84);
       }
     }
@@ -314,7 +364,8 @@
     ctx.fillStyle = linear(ctx, x - 5, y - 8, x + 7, y + 9,
       [[0, '#eac88a'], [0.24, '#8f603b'], [0.55, '#513220'], [0.76, '#b8864f'], [1, '#68452c']]);
     ctx.beginPath();
-    ctx.roundRect(x - 12, y - 8, 24, 16, 4);
+    if (ctx.roundRect) ctx.roundRect(x - 12, y - 8, 24, 16, 4);
+    else ctx.rect(x - 12, y - 8, 24, 16);
     ctx.fill();
     ctx.strokeStyle = '#cf9a57a0';
     ctx.lineWidth = 1;
@@ -325,39 +376,50 @@
   function paintFunnel(ctx, point, now) {
     const x = point.x;
     const y = point.y;
-    const fork = 86 + (100 - state.settings.fork) * 0.85;
-    const forkX = CX + (x - CX) * 0.21;
     const shoulderY = y - 36;
-    const ringY = shoulderY - 13;
+    const fork = Math.min(shoulderY - 12, 86 + (100 - state.settings.fork) * 0.85);
+    const forkX = CX + (x - CX) * 0.21;
+    const lift = Math.min(1, ((x - CX) / RX) ** 2 + ((y - CY) / RY) ** 2);
+    const castX = 12 + 14 * lift + (x - CX) * 0.028;
+    const castY = 10 + 12 * lift;
     ctx.save();
-    const shade = ctx.createRadialGradient(x + 16, y + 12, 3, x + 18, y + 13, 41);
-    shade.addColorStop(0, '#080703aa');
+    ctx.save();
+    ctx.translate(x + castX, y + castY);
+    ctx.scale(1 + lift * 0.25, 0.52 + lift * 0.13);
+    const shade = ctx.createRadialGradient(0, 0, 2, 0, 0, 44);
+    shade.addColorStop(0, '#090604cd');
+    shade.addColorStop(0.52, '#0f090568');
     shade.addColorStop(1, '#100b0500');
-    ellipse(ctx, x + 18, y + 13, 41, 19);
     ctx.fillStyle = shade;
-    ctx.fill();
+    ctx.fillRect(-44, -44, 88, 88);
+    ctx.restore();
     ctx.lineCap = 'round';
-    ctx.strokeStyle = '#110b0790';
-    ctx.lineWidth = 3;
-    line(ctx, CX - 74 + 9, 49, forkX + 12, fork + 5);
-    line(ctx, CX + 74 + 9, 49, forkX + 12, fork + 5);
-    line(ctx, forkX + 12, fork + 5, x - 5, ringY + 9);
-    line(ctx, forkX + 14, fork + 5, x + 21, ringY + 9);
-    ctx.strokeStyle = '#aa9168';
-    ctx.lineWidth = 1.3;
-    line(ctx, CX - 74, 45, forkX, fork);
-    line(ctx, CX + 74, 45, forkX, fork);
-    ctx.strokeStyle = '#cfbb90';
-    ctx.lineWidth = 0.85;
-    line(ctx, forkX - 1.8, fork + 2, x - 11, shoulderY - 2);
-    line(ctx, forkX + 1.8, fork + 2, x + 11, shoulderY - 2);
+    // 两根绳各自连到斗沿，投影随摆幅和悬挂高度移动。
+    for (const side of [-1, 1]) {
+      const mountX = CX + side * 74;
+      const neckX = forkX + side * 2;
+      const rimX = x + side * 19;
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = '#0e090655';
+      line(ctx, mountX + 18, 56, neckX + 15, fork + 11);
+      line(ctx, neckX + 15, fork + 11, rimX + castX, shoulderY + castY);
+      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = '#362418';
+      line(ctx, mountX, 45, neckX, fork);
+      line(ctx, neckX, fork + 1, rimX, shoulderY - 2);
+      ctx.lineWidth = 1.45;
+      ctx.strokeStyle = side < 0 ? '#ead1a0' : '#baa078';
+      line(ctx, mountX - 0.5, 45, neckX - 0.5, fork);
+      line(ctx, neckX - 0.5, fork + 1, rimX - 0.5, shoulderY - 2);
+    }
     paintMount(ctx, CX - 74, 45);
     paintMount(ctx, CX + 74, 45);
     screw(ctx, forkX, fork + 1, 0.68);
     ctx.translate(x, shoulderY);
 
+    const glint = reduced ? 0.36 : 0.36 + (x - CX) / RX * 0.08;
     const brass = linear(ctx, -30, 0, 29, 14,
-      [[0, '#56331c'], [0.20, '#a4713a'], [0.37, '#f4ce88'], [0.47, '#d9a556'],
+      [[0, '#56331c'], [0.20, '#a4713a'], [glint, '#ffe3a5'], [0.47, '#d9a556'],
         [0.66, '#8d5426'], [0.84, '#684224'], [1, '#d4a369']]);
     ctx.beginPath();
     ctx.moveTo(-28, 0);
@@ -403,6 +465,10 @@
     }
     ctx.restore();
     ring(ctx, 0, -0.4, 25, 8, '#f3cf8f', 0.75);
+    for (const side of [-1, 1]) {
+      ring(ctx, side * 19, -6, 2.7, 3.5, '#58351b', 2.8);
+      ring(ctx, side * 19 - 0.5, -6.5, 2.7, 3.5, '#ffdd9c', 1.2);
+    }
     const tip = 3 + state.settings.aperture * 0.53;
     ctx.fillStyle = brass;
     ctx.fillRect(-tip, 28, tip * 2, 5);
@@ -464,8 +530,37 @@
     ctx.restore();
   }
 
+  function paintProgress(ctx, settle) {
+    const progress = engine.frameProgress(state);
+    if (!progress) return;
+    ctx.save();
+    if (settle > 0) {
+      const warm = ctx.createRadialGradient(300, 232, 12, CX, CY, 247);
+      warm.addColorStop(0, '#ffdb913d');
+      warm.addColorStop(0.72, '#ffb85b13');
+      warm.addColorStop(1, '#ffc57000');
+      ctx.globalAlpha = settle;
+      ctx.fillStyle = warm;
+      ctx.fillRect(CX - 247, CY - 247, 494, 494);
+      ctx.globalAlpha = 1;
+    }
+    ctx.beginPath();
+    ctx.ellipse(CX, CY, 231, 213, 0, -Math.PI / 2, Math.PI * (2 * progress - 0.5));
+    ctx.lineCap = 'round';
+    if (progress === 1) {
+      ctx.strokeStyle = '#ffc06a44';
+      ctx.lineWidth = 8 + 5 * settle;
+      ctx.stroke();
+    }
+    ctx.lineWidth = progress === 1 ? 3 : 2;
+    ctx.strokeStyle = progress === 1 ? '#ffdf9c' : '#e5b369cf';
+    ctx.stroke();
+    ctx.restore();
+  }
+
   function paint(now) {
     raf = null;
+    if (paused) return;
     const seconds = lastFrame === null ? 0 : Math.min(0.075, Math.max(0, (now - lastFrame) / 1000));
     const running = state.phase === 'swing' || state.phase === 'raking';
     lastFrame = now;
@@ -490,26 +585,30 @@
     const settleTime = Math.max(0, Math.min(1, (now - framedAt) / 360));
     const settle = state.phase === 'frame' ? (reduced ? 1 : 1 - (1 - settleTime) ** 3) : 0;
     const bob = project(state.x * (1 - settle), state.y * (1 - settle));
-    if (state.phase === 'frame') bob.y -= 143 * settle;
+    if (state.phase === 'frame') bob.y -= 188 * settle;
+    paintProgress(context, settle);
     paintFunnel(context, bob, now);
-    if (running) updatePlay();
+    if (running || pointer) updatePlay();
     audio.sand(state.flow, Math.hypot(state.vx, state.vy));
-    if (state.phase === 'swing' || sweeping || now < pourUntil ||
+    if (state.phase === 'swing' || sweeping || (!reduced && now < pourUntil) ||
       (state.phase === 'frame' && settle < 1)) animate();
     else lastFrame = null;
   }
 
   function animate() {
-    if (raf === null) raf = window.requestAnimationFrame(paint);
+    if (!paused && raf === null) raf = window.requestAnimationFrame(paint);
   }
 
   function resize() {
     const bounds = canvas.getBoundingClientRect();
-    if (!bounds.width) return;
-    const density = Math.min(2, window.devicePixelRatio || 1);
+    if (!bounds.width || !bounds.height) return;
+    pixelsPerUnit = bounds.height / HEIGHT;
+    viewWidth = Math.min(WIDTH, bounds.width / pixelsPerUnit);
+    const density = Math.min(3, 1440 / bounds.width, window.devicePixelRatio || 1);
     canvas.width = Math.round(bounds.width * density);
-    canvas.height = Math.round(bounds.width * HEIGHT / WIDTH * density);
-    context.setTransform(canvas.width / WIDTH, 0, 0, canvas.height / HEIGHT, 0, 0);
+    canvas.height = Math.round(bounds.height * density);
+    context.setTransform(canvas.width / viewWidth, 0, 0, canvas.height / HEIGHT,
+      canvas.width * (0.5 - CX / viewWidth), 0);
     animate();
   }
 
@@ -534,7 +633,7 @@
     return Number((fork / 100).toFixed(3)) + '∶1';
   }
 
-  function syncSettings() {
+  function syncSettings(refreshPreview = true) {
     const { fork, aperture, damping } = state.settings;
     $('fork').value = fork;
     $('aperture').value = aperture;
@@ -544,6 +643,7 @@
     setText($('fork-value'), fork + '%');
     setText($('aperture-value'), aperture.toFixed(1) + ' 毫米');
     setText($('ratio'), '横纵频率 ' + ratioLabel(fork));
+    if (!refreshPreview) return;
     preview = state.level.id === 'free' || Math.abs(fork - state.level.fork) >= 0.05 ||
       damping !== state.level.damping ? engine.reference(state.level, state.settings) : null;
   }
@@ -587,34 +687,67 @@
         if (!node.hasAttribute('aria-current')) node.setAttribute('aria-current', 'step');
       } else if (node.hasAttribute('aria-current')) node.removeAttribute('aria-current');
     }
-    for (const id of ['fork', 'aperture', 'damping', 'recommended', 'launch']) {
-      $(id).disabled = phase !== 'tune';
+    function disable(id, value) {
+      if ($(id).disabled !== value) $(id).disabled = value;
     }
-    $('fill').disabled = raking || isFrame || sand >= engine.CAPACITY - 0.001;
-    $('rake').disabled = raking;
-    $('frame').disabled = !ready;
-    canvas.dataset.ready = String(ready);
-    canvas.dataset.holding = String(phase === 'drag');
+    for (const id of ['fork', 'aperture', 'damping', 'recommended', 'launch']) {
+      disable(id, phase !== 'tune');
+    }
+    disable('fill', raking || isFrame || sand >= engine.CAPACITY - 0.001);
+    disable('rake', raking);
+    disable('frame', !ready);
+    if (canvas.dataset.ready !== String(ready)) canvas.dataset.ready = String(ready);
+    if (canvas.dataset.holding !== String(phase === 'drag')) canvas.dataset.holding = String(phase === 'drag');
+    const hideGrip = phase !== 'tune' && phase !== 'drag';
+    if (grip.hidden !== hideGrip) grip.hidden = hideGrip;
     meter('sand-meter', 'sand-value', sand / engine.CAPACITY * 100);
-    setText($('score-label'), freeMode ? '定格准备' : '轨迹贴合度');
-    meter('score', 'score-value', engine.metrics(state).score * 100);
+    const aiming = pointer && (!freeMode || showGuide);
+    const footer = $('score').parentElement;
+    const lit = String(ready || isFrame || !!pointer?.locked);
+    if (footer.dataset.ready !== lit) footer.dataset.ready = lit;
+    setText($('score-label'), aiming ? '起摆对准度' : freeMode ? '定格准备' : '轨迹贴合度');
+    meter('score', 'score-value', (aiming ? pointer.accuracy : engine.metrics(state).score) * 100);
+    let note = '';
+    if (isFrame) note = message ? '未保存' : freeMode ? '已定格' : '已收录';
+    else if (ready) note = '可定格';
+    else if (pointer?.locked) note = '已对准';
+    else if (phase === 'swing' && !freeMode) {
+      note = '定格进度 ' + Math.floor(engine.frameProgress(state) * 100) + '%';
+    }
+    setText($('progress-note'), note);
     let hint;
-    if (isFrame) hint = freeMode ? '沙画已定格。耙平即可创作下一幅。' : '已收录《' + level.name + '》。可以在沙画册里选下一盘。';
+    if (isFrame) hint = freeMode ? '沙画已定格。耙平即可创作下一幅。' : '已收录《' + level.name + '》，去沙画册选下一盘。';
     else if (raking) hint = '木耙正在扫平盘面。';
     else if (ready) hint = '可以定格了。轻叩木沿，或按「止沙定格」。';
     else if (phase === 'rest') hint = '本轮起摆已结束。耙平后可以重新调谐。';
     else if (phase === 'swing') hint = sand < 0.05 ? '漏斗已空。可以添砂接着画。' : '细砂正在落下。随时可以添入另一种矿砂。';
-    else if (phase === 'drag') hint = pointer?.locked ? '漏斗已对准金圈，松手即可起摆。' : '拉到金圈松手，也可以试着从别处轻推。';
-    else if (freeMode) hint = '填砂后把漏斗拉向任意方向。也可以跟着金圈起摆。';
-    else hint = sand > 0 ? '把铜漏斗拉到金圈再松手，或按「按推荐起摆」。' : '选色填砂，把铜漏斗拉到金圈再松手。';
+    else if (phase === 'drag') hint = !sand ? '松手后先填入矿砂，再拉动铜漏斗。' :
+      pointer?.locked ? '漏斗已对准金圈，松手即可起摆。' :
+      aiming ? '拉到金圈松手，也可以试着从别处轻推。' : '拉向任意方向，松手起摆。';
+    else if (freeMode) hint = sand > 0 ? '向任意方向拉动铜漏斗，松手起摆。' : '先填入矿砂，再把铜漏斗拉向任意方向。';
+    else if (!sand) hint = '选色填砂，把铜漏斗拉到金圈再松手。';
+    else hint = showGuide ? '拉到金圈松手，或点「按推荐起摆」。' : '拉动铜漏斗，金圈会在盘面上出现。';
     setText($('stage-hint'), message || hint);
   }
 
   function cancelPointer() {
+    rimTap = null;
     if (!pointer) return;
     const id = pointer.id;
     pointer = null;
-    if (canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id);
+    try {
+      if (grip.hasPointerCapture(id)) grip.releasePointerCapture(id);
+    } catch {
+      // 系统手势可能已经收回指针。
+    }
+  }
+
+  function abortDrag() {
+    cancelPointer();
+    if (engine.cancelPull(state)) {
+      updatePlay();
+      animate();
+    }
   }
 
   function showWorkbench() {
@@ -647,7 +780,6 @@
 
   function fillSand() {
     if (!engine.fill(state, color)) return;
-    audio.unlock();
     audio.play('fill');
     message = '';
     pourUntil = performance.now() + 380;
@@ -656,7 +788,6 @@
   }
 
   function beginSwing(flickX = 0, flickY = 0) {
-    audio.unlock();
     if (engine.release(state, flickX, flickY)) audio.play('release');
     else {
       if (state.sand <= 0) message = '请先选色并填入矿砂。';
@@ -669,7 +800,6 @@
 
   function framePlate() {
     if (!engine.frame(state)) return;
-    audio.unlock();
     audio.sand(0, 0);
     audio.play('frame');
     framedAt = performance.now();
@@ -683,7 +813,6 @@
   function rakePlate() {
     cancelPointer();
     if (!engine.rake(state)) return;
-    audio.unlock();
     audio.sand(0, 0);
     audio.play('rake');
     message = '';
@@ -695,11 +824,13 @@
 
   function position(event) {
     const box = canvas.getBoundingClientRect();
-    return { x: ((event.clientX - box.left) / box.width * WIDTH - CX) / RX,
+    return { x: ((event.clientX - box.left) / box.width - 0.5) * viewWidth / RX,
       y: ((event.clientY - box.top) / box.height * HEIGHT - CY) / RY };
   }
 
   function movePointer(event) {
+    if (rimTap?.id === event.pointerId &&
+      Math.hypot(event.clientX - rimTap.x, event.clientY - rimTap.y) > 10) rimTap = null;
     if (pointer?.id !== event.pointerId) return;
     const point = position(event);
     const target = engine.launchPoint(state.level);
@@ -707,65 +838,87 @@
     const y = point.y - pointer.offsetY;
     const elapsed = event.timeStamp - pointer.time;
     if (elapsed > 0) {
-      const weight = elapsed > 100 ? 1 : 0.54;
-      pointer.vx = pointer.vx * (1 - weight) + (x - pointer.x) / elapsed * 1000 * weight;
-      pointer.vy = pointer.vy * (1 - weight) + (y - pointer.y) / elapsed * 1000 * weight;
+      // 按实际采样间隔滤掉抖动，停住再松手不会带出之前的推力。
+      const weight = 1 - Math.exp(-elapsed / 32);
+      pointer.vx += ((x - pointer.x) * 1000 / elapsed - pointer.vx) * weight;
+      pointer.vy += ((y - pointer.y) * 1000 / elapsed - pointer.vy) * weight;
       pointer.x = x;
       pointer.y = y;
       pointer.time = event.timeStamp;
     }
-    pointer.locked = (state.level.id !== 'free' || showGuide) &&
-      Math.hypot(x - target.x, y - target.y) <= CATCH;
+    // 手机按屏幕像素吸附，离开金圈时留出回差，避免指尖在边缘反复跳动。
+    const distance = Math.hypot((x - target.x) * RX, (y - target.y) * RY);
+    const radius = pointer.radius * (pointer.locked ? 1.4 : 1);
+    pointer.locked = (state.level.id !== 'free' || showGuide) && distance <= radius;
+    pointer.accuracy = pointer.locked ? 1 : Math.max(0, 1 - distance / Math.hypot(target.x * RX, target.y * RY));
     if (pointer.locked) engine.pull(state, target.x, target.y);
     else engine.pull(state, x, y);
-    updatePlay();
     animate();
   }
 
   function bindPointer() {
+    workbench.addEventListener('contextmenu', (event) => event.preventDefault());
     canvas.addEventListener('pointerdown', (event) => {
-      if (pointer || event.button !== 0 || !event.isPrimary) return;
+      if (paused || !event.isPrimary || event.button !== 0 || !engine.canFrame(state)) return;
       const point = position(event);
       const radius = Math.hypot(point.x, point.y);
-      if (engine.canFrame(state) && radius >= 0.93 && radius <= 1.21) {
-        event.preventDefault();
-        framePlate();
-        return;
+      if (radius >= 0.91 && radius <= 1.23) {
+        rimTap = { id: event.pointerId, x: event.clientX, y: event.clientY };
       }
-      if (state.phase !== 'tune' ||
-        Math.hypot(point.x - state.x, point.y - state.y + 0.12) > 0.25) return;
+    });
+    grip.addEventListener('pointerdown', (event) => {
+      if (paused || pointer || event.button !== 0 || !event.isPrimary || state.phase !== 'tune') return;
       event.preventDefault();
-      audio.unlock();
+      const point = position(event);
       message = '';
       engine.pull(state, state.x, state.y);
       pointer = { id: event.pointerId, offsetX: point.x - state.x, offsetY: point.y - state.y,
-        x: state.x, y: state.y, time: event.timeStamp, vx: 0, vy: 0, locked: false };
-      canvas.setPointerCapture(event.pointerId);
+        x: state.x, y: state.y, time: event.timeStamp, vx: 0, vy: 0, locked: false,
+        accuracy: 0, radius: event.pointerType === 'touch' ? Math.min(44, 19 / pixelsPerUnit) : 18 };
+      try {
+        grip.setPointerCapture(event.pointerId);
+      } catch {
+        // 捕获不可用时，窗口仍接收页面内的移动和松手。
+      }
       updatePlay();
       animate();
     });
-    canvas.addEventListener('pointermove', movePointer);
-    canvas.addEventListener('pointerup', (event) => {
+    window.addEventListener('pointermove', movePointer);
+    window.addEventListener('pointerup', (event) => {
+      if (rimTap?.id === event.pointerId) {
+        const tapped = Math.hypot(event.clientX - rimTap.x, event.clientY - rimTap.y) <= 10;
+        rimTap = null;
+        if (tapped) framePlate();
+        return;
+      }
       if (pointer?.id !== event.pointerId) return;
-      const point = position(event);
-      if (Math.hypot(point.x - pointer.offsetX - pointer.x,
-        point.y - pointer.offsetY - pointer.y) > 0.002) movePointer(event);
-      const recent = event.timeStamp - pointer.time < 95;
-      const push = recent && !pointer.locked ? 0.18 : 0;
+      movePointer(event);
+      const push = pointer.locked ? 0 : 0.18;
       const flickX = pointer.vx * push;
       const flickY = pointer.vy * push;
       cancelPointer();
       beginSwing(flickX, flickY);
     });
     const cancel = (event) => {
-      if (pointer?.id !== event.pointerId) return;
-      cancelPointer();
-      engine.cancelPull(state);
-      updatePlay();
-      animate();
+      if (pointer?.id === event.pointerId || rimTap?.id === event.pointerId) abortDrag();
     };
-    canvas.addEventListener('pointercancel', cancel);
-    canvas.addEventListener('lostpointercapture', cancel);
+    window.addEventListener('pointercancel', cancel);
+    grip.addEventListener('lostpointercapture', cancel);
+  }
+
+  function setPaused(value) {
+    if (paused === value) return;
+    paused = value;
+    lastFrame = null;
+    if (paused) {
+      abortDrag();
+      if (raf !== null) window.cancelAnimationFrame(raf);
+      raf = null;
+      pourUntil = 0;
+    } else {
+      animate();
+    }
+    audio.pause(paused);
   }
 
   function buildAlbum() {
@@ -829,10 +982,17 @@
   }
 
   function bindControls() {
+    // 触屏先在按下时尝试，部分浏览器要到手指抬起才准许播放。
+    for (const event of ['pointerdown', 'touchend', 'keydown', 'click']) {
+      document.addEventListener(event, () => {
+        if (paused && !document.hidden && event !== 'touchend') setPaused(false);
+        audio.unlock();
+      }, { capture: true, passive: true });
+    }
     function changeSettings(changes) {
       if (!engine.tune(state, changes)) return;
       message = '';
-      syncSettings();
+      syncSettings('fork' in changes || 'damping' in changes);
       updatePlay();
       animate();
     }
@@ -860,6 +1020,7 @@
     $('guide').addEventListener('click', (event) => {
       showGuide = !showGuide;
       event.currentTarget.setAttribute('aria-pressed', String(showGuide));
+      updatePlay();
       animate();
     });
     $('sound').addEventListener('click', (event) => {
@@ -877,16 +1038,18 @@
       reduced = !reduced;
       applyMotion();
     });
-    screenMotion.addEventListener('change', (event) => {
+    const followMotion = (event) => {
       if (motionOverride) return;
       reduced = event.matches;
       applyMotion();
-    });
-    document.addEventListener('visibilitychange', () => {
-      lastFrame = null;
-      if (document.hidden) audio.sand(0, 0);
-      else animate();
-    });
+    };
+    if (screenMotion.addEventListener) screenMotion.addEventListener('change', followMotion);
+    else screenMotion.addListener(followMotion);
+    document.addEventListener('visibilitychange', () => setPaused(document.hidden));
+    window.addEventListener('blur', () => setPaused(true));
+    window.addEventListener('focus', () => setPaused(document.hidden));
+    window.addEventListener('pagehide', () => setPaused(true));
+    window.addEventListener('pageshow', () => setPaused(document.hidden));
   }
 
   paintWood();
@@ -897,6 +1060,7 @@
   syncSettings();
   updateAlbum();
   applyMotion();
+  setPaused(document.hidden);
   window.addEventListener('resize', resize);
   resize();
 }());

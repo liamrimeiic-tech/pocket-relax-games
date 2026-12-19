@@ -48,11 +48,15 @@
           <button id="guide" class="quiet guide-button" type="button" aria-pressed="true"><span aria-hidden="true"></span>参考虚线</button>
         </div>
         <div class="stage">
-          <canvas id="sand-tray" width="720" height="560" aria-label="黄铜漏斗与木沙盘" aria-describedby="stage-hint">请使用「按推荐起摆」操控沙摆。</canvas>
+          <div class="surface">
+            <canvas id="sand-tray" width="720" height="560" aria-label="黄铜漏斗与木沙盘" aria-describedby="stage-hint">请使用「按推荐起摆」操控沙摆。</canvas>
+            <span id="grip" aria-hidden="true"></span>
+          </div>
         </div>
         <div class="tray-footer">
           <div class="score-row">
             <span id="score-label">轨迹贴合度</span>
+            <span id="progress-note"></span>
             <strong id="score-value">0%</strong>
           </div>
           <div id="score" class="meter" role="progressbar" aria-labelledby="score-label" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span></span></div>
@@ -66,7 +70,7 @@
           <span id="phase-swing"><i aria-hidden="true"></i>起摆</span>
           <span id="phase-frame"><i aria-hidden="true"></i>定格</span>
         </div>
-        <section class="control-section">
+        <section class="control-section tuning">
           <div class="section-heading">
             <h2>双悬索</h2>
             <button id="recommended" class="text-button" type="button">对齐推荐参数</button>
@@ -93,19 +97,19 @@
         <section class="control-section minerals">
           <div class="section-heading">
             <h2>矿砂</h2><span id="color-name">原白石英砂</span>
-          </div>
-          <div id="colors" class="swatches" role="group" aria-label="矿砂颜色"></div>
-          <div class="fill-row">
-            <button id="fill" class="secondary fill-button" type="button"><span aria-hidden="true">＋</span> 填入矿砂</button>
             <div class="sand-supply">
               <div><span id="supply-label">漏斗余砂</span><strong id="sand-value">0%</strong></div>
               <div id="sand-meter" class="meter" role="progressbar" aria-labelledby="supply-label" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span></span></div>
             </div>
           </div>
+          <div id="colors" class="swatches" role="group" aria-label="矿砂颜色"></div>
         </section>
 
         <div class="actions">
-          <button id="launch" class="secondary launch-button" type="button"><span aria-hidden="true">▷</span> 按推荐起摆</button>
+          <div class="fill-row">
+            <button id="fill" class="secondary" type="button"><span aria-hidden="true">＋</span> 填入矿砂</button>
+            <button id="launch" class="secondary" type="button"><span aria-hidden="true">▷</span> 按推荐起摆</button>
+          </div>
           <div class="action-row">
             <button id="rake" class="secondary" type="button"><span aria-hidden="true">↺</span> 耙平重来</button>
             <button id="frame" class="primary" type="button" disabled><span aria-hidden="true">◇</span> 止沙定格</button>
