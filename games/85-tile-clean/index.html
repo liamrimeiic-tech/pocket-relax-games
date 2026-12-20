@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f4efe4">
+  <title>高压洗砖去苔</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="app-shell">
+    <!-- 顶部状态与快捷控制栏 -->
+    <header class="topbar" aria-label="游戏状态栏">
+      <button type="button" id="btn-gallery" class="chip-btn gallery-btn" aria-haspopup="dialog" aria-controls="gallery-modal">
+        <span class="gallery-badge" id="level-index-badge">01/20</span>
+        <span class="gallery-title-wrap">
+          <strong id="level-name">江南青石阶</strong>
+          <small id="level-region">江南小院</small>
+        </span>
+      </button>
+
+      <div class="clean-meter" aria-live="polite" aria-label="洗净进度">
+        <div class="clean-meter-row">
+          <span class="meter-label">净度</span>
+          <strong class="meter-value" id="clean-percent">0%</strong>
+        </div>
+        <div class="meter-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="clean-progressbar">
+          <div class="meter-fill" id="clean-bar-fill"></div>
+          <span class="meter-tick tick-hl" title="88% 可高亮残斑"></span>
+          <span class="meter-tick tick-done" title="96% 自动收尾"></span>
+        </div>
+      </div>
+
+      <div class="icon-actions">
+        <button type="button" id="btn-mute" class="icon-btn" aria-label="切换静音" aria-pressed="false" title="静音开关">
+          <svg viewBox="0 0 24 24" class="ui-icon icon-sound-on" aria-hidden="true">
+            <path d="M11 5L6 9H3v6h3l5 4V5z" fill="currentColor"></path>
+            <path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"></path>
+          </svg>
+          <svg viewBox="0 0 24 24" class="ui-icon icon-sound-off" aria-hidden="true">
+            <path d="M11 5L6 9H3v6h3l5 4V5z" fill="currentColor"></path>
+            <path d="M16 9l5 6M21 9l-5 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"></path>
+          </svg>
+        </button>
+
+        <button type="button" id="btn-motion" class="icon-btn" aria-label="切换减弱动效" aria-pressed="false" title="减弱动效">
+          <svg viewBox="0 0 24 24" class="ui-icon" aria-hidden="true">
+            <circle cx="12" cy="12" r="7" fill="none" stroke="currentColor" stroke-width="2"></circle>
+            <path d="M12 8v4l2.5 2.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"></path>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- 主舞台：庭院石台花砖画布 -->
+    <main class="stage-wrap">
+      <p class="scene-subtitle" id="level-subtitle">雨后巷口老青石，先以水幕扫净浮泥</p>
+
+      <div class="board-frame" id="board-frame">
+        <div class="board-inner">
+          <canvas id="tile-canvas" width="576" height="576" aria-label="高压洗砖画布，拖动手指冲刷青苔与污垢"></canvas>
+
+          <!-- 轻微提示条（如切换喷头、达标提示、二次重置确认） -->
+          <div class="stage-toast" id="stage-toast" role="status" aria-live="polite"></div>
+
+          <!-- 通关阳光收藏浮层 -->
+          <section class="complete-card" id="complete-card" hidden aria-label="通关收藏提示">
+            <div class="stamp-pill" id="complete-stamp">已洁净 · 收入图鉴</div>
+            <h2 id="complete-title">江南青石阶</h2>
+            <p class="complete-meta" id="complete-meta">洗净度 100% · 用时 0.0 秒 · 图鉴 1/20</p>
+            <div class="complete-actions">
+              <button type="button" id="btn-replay" class="action-pill secondary">再洗一遍</button>
+              <button type="button" id="btn-open-gallery-win" class="action-pill secondary">图鉴选关</button>
+              <button type="button" id="btn-next" class="action-pill primary">下一幅</button>
+            </div>
+          </section>
+        </div>
+      </div>
+
+      <div class="stage-hint-row">
+        <span class="hint-dot"></span>
+        <span id="nozzle-tip">当前：宽扇水幕 — 左右扫过冲走浮尘与薄苔，遇厚苔黑垢可切强力旋喷</span>
+      </div>
+    </main>
+
+    <!-- 底部操作坞：单手拇指友好热区 -->
+    <footer class="dock" aria-label="喷头与操作栏">
+      <button type="button" id="btn-nozzle-wide" class="dock-btn nozzle-btn is-active" aria-pressed="true">
+        <svg viewBox="0 0 24 24" class="dock-icon" aria-hidden="true">
+          <path d="M12 4v5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"></path>
+          <path d="M9.5 9h5l2 3h-9l2-3z" fill="currentColor"></path>
+          <path d="M6.5 14.5l-2 5M10 14.5l-.8 5M14 14.5l.8 5M17.5 14.5l2 5" stroke="currentColor" stroke-width="2" stroke-linecap="round"></path>
+        </svg>
+        <span class="dock-label">宽扇水幕</span>
+        <span class="dock-sub">扫浮尘薄苔</span>
+      </button>
+
+      <button type="button" id="btn-nozzle-turbo" class="dock-btn nozzle-btn" aria-pressed="false">
+        <svg viewBox="0 0 24 24" class="dock-icon" aria-hidden="true">
+          <circle cx="12" cy="12" r="7" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="6 3"></circle>
+          <circle cx="12" cy="12" r="2.6" fill="currentColor"></circle>
+          <path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3" stroke="currentColor" stroke-width="2" stroke-linecap="round"></path>
+        </svg>
+        <span class="dock-label">强力旋喷</span>
+        <span class="dock-sub">碎厚苔黑垢</span>
+      </button>
+
+      <button type="button" id="btn-highlight" class="dock-btn util-btn" aria-pressed="false" disabled>
+        <svg viewBox="0 0 24 24" class="dock-icon" aria-hidden="true">
+          <circle cx="12" cy="12" r="5" fill="none" stroke="currentColor" stroke-width="2"></circle>
+          <path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"></path>
+        </svg>
+        <span class="dock-label">残斑高亮</span>
+        <span class="dock-sub" id="highlight-sub">88% 可用</span>
+      </button>
+
+      <button type="button" id="btn-reset" class="dock-btn util-btn" aria-label="重置当前花砖">
+        <svg viewBox="0 0 24 24" class="dock-icon" aria-hidden="true">
+          <path d="M4.5 12a7.5 7.5 0 1 1 2.2 5.3" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"></path>
+          <path d="M4.5 6.5v5.5h5.5" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"></path>
+        </svg>
+        <span class="dock-label" id="reset-label">重置</span>
+        <span class="dock-sub" id="reset-sub">重新冲刷</span>
+      </button>
+    </footer>
+  </div>
+
+  <!-- 20 幅花砖选关图鉴弹窗 -->
+  <div class="modal-backdrop" id="gallery-modal" role="dialog" aria-modal="true" aria-labelledby="gallery-heading" hidden>
+    <div class="modal-sheet">
+      <div class="modal-head">
+        <div>
+          <h2 id="gallery-heading">庭院花砖图鉴</h2>
+          <p id="gallery-progress">已洁净收藏 0 / 20 幅</p>
+        </div>
+        <button type="button" id="btn-close-gallery" class="close-btn" aria-label="关闭图鉴">关闭</button>
+      </div>
+      <div class="gallery-grid" id="gallery-grid"></div>
+    </div>
+  </div>
+
+  <script src="levels.js"></script>
+  <script src="engine.js"></script>
+  <script src="audio.js"></script>
+  <script src="app.js"></script>
+  <script src="../../back-pill.js" defer></script>
+</body>
+</html>

@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light">
+  <title>折纸幸运星 · 治愈手作星愿瓶</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- 顶部信息栏 -->
+    <header class="top-bar">
+      <button id="btn-levels" class="icon-btn" type="button" aria-label="选择星愿瓶">
+        <span class="btn-icon" aria-hidden="true">瓶</span>
+        <span class="btn-label">选瓶</span>
+      </button>
+
+      <div class="title-block">
+        <h1 id="level-title" class="level-title">初春樱海</h1>
+        <p id="level-progress" class="level-progress">第 1 瓶 · 0 / 4 颗</p>
+      </div>
+
+      <div class="top-actions">
+        <button id="btn-motion" class="icon-btn compact" type="button" aria-label="切换减弱动效" aria-pressed="false" title="减弱动效">
+          <span aria-hidden="true">缓</span>
+        </button>
+        <button id="btn-mute" class="icon-btn compact" type="button" aria-label="切换音效开关" aria-pressed="false" title="音效开关">
+          <span id="mute-symbol" aria-hidden="true">音</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- 四步折纸进度指示 -->
+    <nav class="step-bar" aria-label="折纸步骤">
+      <div class="step-pill is-active" data-step="knot">① 打结</div>
+      <div class="step-pill" data-step="wrap">② 缠折</div>
+      <div class="step-pill" data-step="puff">③ 捏星</div>
+      <div class="step-pill" data-step="jar">④ 装瓶</div>
+    </nav>
+
+    <!-- 主互动纸艺画布 -->
+    <main class="stage-wrap">
+      <canvas id="game-canvas" class="game-canvas" aria-label="折纸幸运星互动桌垫与玻璃星愿瓶"></canvas>
+      <div id="toast-banner" class="toast-banner" role="status" aria-live="polite"></div>
+    </main>
+
+    <!-- 底部提示、彩纸色板与操作坞 -->
+    <footer class="bottom-dock">
+      <p id="hint-text" class="hint-text">沿着虚线拖动纸条尾端，穿环拉紧打成五边形</p>
+
+      <div id="swatch-strip" class="swatch-strip" role="group" aria-label="彩纸条颜色选择"></div>
+
+      <div class="action-row">
+        <button id="btn-undo" class="dock-btn secondary" type="button" disabled>撤回</button>
+        <button id="btn-primary" class="dock-btn primary" type="button">轻推打结</button>
+        <button id="btn-shake" class="dock-btn secondary" type="button">晃一晃</button>
+      </div>
+    </footer>
+
+    <!-- 星愿瓶关卡选择抽屉 -->
+    <div id="levels-modal" class="modal-backdrop" hidden>
+      <section class="modal-sheet" role="dialog" aria-modal="true" aria-labelledby="levels-modal-title">
+        <div class="modal-header">
+          <div>
+            <h2 id="levels-modal-title" class="modal-title">玻璃星愿瓶陈列架</h2>
+            <p id="collection-summary" class="modal-sub">已封存 0 / 20 瓶主题星愿</p>
+          </div>
+          <button id="btn-close-levels" class="icon-btn compact" type="button" aria-label="关闭选瓶窗口">关</button>
+        </div>
+
+        <div class="modal-scroll">
+          <button id="btn-enter-free" class="free-bottle-card" type="button">
+            <span class="free-badge">自由</span>
+            <span class="free-card-text">
+              <strong>自由折星瓶</strong>
+              <small id="free-stat-text">随意挑色无限折星，摇晃倾听星星撞击玻璃</small>
+            </span>
+          </button>
+
+          <div id="levels-grid" class="levels-grid"></div>
+        </div>
+      </section>
+    </div>
+
+    <!-- 封瓶完成贺卡 -->
+    <div id="complete-modal" class="modal-backdrop" hidden>
+      <section class="complete-card" role="dialog" aria-modal="true" aria-labelledby="complete-title">
+        <p class="complete-eyebrow">已塞好软木塞</p>
+        <h2 id="complete-title" class="complete-title">初春樱海</h2>
+        <p id="complete-note" class="complete-note">「愿你所见皆温柔」</p>
+        <p id="complete-meta" class="complete-meta">收集 4 颗幸运星 · 已放入陈列架</p>
+        <div class="complete-actions">
+          <button id="btn-replay-level" class="dock-btn secondary" type="button">重折此瓶</button>
+          <button id="btn-next-level" class="dock-btn primary" type="button">下一瓶</button>
+        </div>
+      </section>
+    </div>
+
+    <!-- 自由模式重折确认浮条 -->
+    <div id="confirm-reset-modal" class="modal-backdrop" hidden>
+      <section class="complete-card" role="dialog" aria-modal="true" aria-labelledby="confirm-reset-title">
+        <h2 id="confirm-reset-title" class="complete-title">倒空自由折星瓶？</h2>
+        <p class="complete-meta">倒空后瓶内的星星会清空，方便重新配色堆叠。</p>
+        <div class="complete-actions">
+          <button id="btn-cancel-reset" class="dock-btn secondary" type="button">先留着</button>
+          <button id="btn-confirm-reset" class="dock-btn primary" type="button">倒空重折</button>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <script src="levels.js"></script>
+  <script src="engine.js"></script>
+  <script src="audio.js"></script>
+  <script src="app.js"></script>
+  <script src="../../back-pill.js" defer></script>
+</body>
+</html>

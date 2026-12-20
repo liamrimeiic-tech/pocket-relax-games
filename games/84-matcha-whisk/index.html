@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#efeadd">
+  <title>茶筅点茶打沫</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="app-shell" id="appShell">
+    <!-- 顶部栏：适配 390px 与刘海安全区，所有热区 >= 44px -->
+    <header class="top-bar">
+      <div class="brand-group" id="brandGroup">
+        <span class="brand-seal" aria-hidden="true">茶</span>
+        <div class="brand-meta">
+          <div class="brand-title">茶筅点茶</div>
+          <div class="brand-progress" id="progressText">第 01 席 · 0/20</div>
+        </div>
+      </div>
+      <div class="top-actions">
+        <button type="button" class="icon-btn" id="btnCatalog" aria-label="打开二十席茶录" title="茶录">
+          <span class="btn-glyph" aria-hidden="true">录</span>
+        </button>
+        <button type="button" class="icon-btn" id="btnFree" aria-label="切换自由点茶" title="自由">
+          <span class="btn-glyph" aria-hidden="true">闲</span>
+        </button>
+        <button type="button" class="icon-btn" id="btnMute" aria-label="开关音效" aria-pressed="false" title="音效">
+          <span class="btn-glyph" id="muteGlyph" aria-hidden="true">音</span>
+        </button>
+        <button type="button" class="icon-btn" id="btnMotion" aria-label="切换减弱动效" aria-pressed="false" title="动效">
+          <span class="btn-glyph" id="motionGlyph" aria-hidden="true">静</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- 当前茶席订单签 -->
+    <section class="order-card" aria-label="当前茶席信息">
+      <div class="order-head">
+        <div class="order-title-wrap">
+          <span class="mode-tag" id="modeTag">薄茶</span>
+          <h1 class="order-title" id="bowlName">粉引白碗</h1>
+        </div>
+        <span class="goal-tag" id="goalTag">咬盏雪沫</span>
+      </div>
+      <div class="order-sub">
+        <span id="orderMeta">晨露初点 · 若竹薄茶</span>
+        <span class="order-stars" id="orderStars" aria-label="历史星级"></span>
+      </div>
+    </section>
+
+    <!-- 四段式工序进度珠 -->
+    <nav class="stage-rail" aria-label="点茶工序">
+      <button type="button" class="stage-step is-active" data-stage="sift">
+        <span class="step-dot">1</span>
+        <span class="step-label">筛粉</span>
+      </button>
+      <button type="button" class="stage-step" data-stage="pour">
+        <span class="step-dot">2</span>
+        <span class="step-label">注汤</span>
+      </button>
+      <button type="button" class="stage-step" data-stage="whisk">
+        <span class="step-dot">3</span>
+        <span class="step-label">击拂</span>
+      </button>
+      <button type="button" class="stage-step" data-stage="serve">
+        <span class="step-dot">4</span>
+        <span class="step-label">奉茶</span>
+      </button>
+    </nav>
+
+    <!-- 自由模式工具切换条（仅自由模式显示） -->
+    <div class="free-bar hidden" id="freeBar" aria-label="自由点茶配置">
+      <button type="button" class="chip-btn" id="btnFreeConfig">换碗 · 浓淡</button>
+      <span class="free-summary" id="freeSummary">曜变黑釉碗 · 标准玉沫</span>
+    </div>
+
+    <!-- 主交互茶席画布 -->
+    <main class="stage-wrap">
+      <div class="canvas-frame" id="canvasFrame">
+        <canvas id="teaCanvas" width="380" height="380" aria-label="点茶互动茶碗画布"></canvas>
+        <div class="toast-hint" id="toastHint" role="status" aria-live="polite"></div>
+      </div>
+      <p class="guide-line" id="guideLine">轻晃茶筛，翠粉细落铺满碗底</p>
+    </main>
+
+    <!-- 实时触感指标条 -->
+    <section class="metrics-panel" aria-label="茶汤指标">
+      <div class="metric-item">
+        <div class="metric-head">
+          <span id="metric1Label">筛粉进度</span>
+          <span id="metric1Val">0%</span>
+        </div>
+        <div class="metric-track">
+          <div class="metric-fill" id="metric1Fill"></div>
+          <div class="metric-band hidden" id="metric1Band"></div>
+        </div>
+      </div>
+      <div class="metric-item">
+        <div class="metric-head">
+          <span id="metric2Label">铺匀程度</span>
+          <span id="metric2Val">0%</span>
+        </div>
+        <div class="metric-track">
+          <div class="metric-fill metric-fill-accent" id="metric2Fill"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 底部操作栏 -->
+    <footer class="action-bar">
+      <button type="button" class="btn-secondary" id="btnReset">重沏</button>
+      <button type="button" class="btn-primary" id="btnPrimary">换壶注汤</button>
+    </footer>
+  </div>
+
+  <!-- 初次进入欢迎层 -->
+  <div class="overlay" id="welcomeOverlay" role="dialog" aria-modal="true" aria-labelledby="welcomeTitle">
+    <div class="modal-card welcome-card">
+      <div class="welcome-seal" aria-hidden="true">点茶</div>
+      <h2 id="welcomeTitle">茶筅点茶打沫</h2>
+      <p class="modal-desc">
+        筛入新磨翠粉，温润注汤，执八十本竹茶筅 W 字高频击拂。<br>
+        把大泡打成咬盏雪沫，静旋收出居中月牙浮丘。
+      </p>
+      <div class="welcome-stats" id="welcomeStats">已收入茶录 0 / 20 席</div>
+      <div class="modal-buttons">
+        <button type="button" class="btn-primary btn-block" id="btnStartPlay">开始品茗</button>
+        <div class="modal-btn-row">
+          <button type="button" class="btn-secondary" id="btnWelcomeCatalog">二十席茶录</button>
+          <button type="button" class="btn-secondary" id="btnWelcomeFree">自由点茶</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 二十席茶录抽屉 -->
+  <div class="overlay hidden" id="catalogOverlay" role="dialog" aria-modal="true" aria-labelledby="catalogTitle">
+    <div class="modal-card sheet-card">
+      <div class="sheet-head">
+        <div>
+          <h2 id="catalogTitle">二十席茶录</h2>
+          <p class="sheet-sub" id="catalogSub">已完成 0 / 20 席 · 择一器皿再启茶席</p>
+        </div>
+        <button type="button" class="icon-btn" id="btnCloseCatalog" aria-label="关闭茶录">
+          <span class="btn-glyph" aria-hidden="true">×</span>
+        </button>
+      </div>
+      <div class="bowl-grid" id="bowlGrid"></div>
+    </div>
+  </div>
+
+  <!-- 自由点茶配置面板 -->
+  <div class="overlay hidden" id="freeOverlay" role="dialog" aria-modal="true" aria-labelledby="freeTitle">
+    <div class="modal-card sheet-card">
+      <div class="sheet-head">
+        <div>
+          <h2 id="freeTitle">自由点茶 · 器皿与浓淡</h2>
+          <p class="sheet-sub">不计关卡成绩，不入茶录计数，随心赏沫</p>
+        </div>
+        <button type="button" class="icon-btn" id="btnCloseFree" aria-label="关闭自由配置">
+          <span class="btn-glyph" aria-hidden="true">×</span>
+        </button>
+      </div>
+      <div class="config-section">
+        <div class="config-label">选择茶汤浓淡</div>
+        <div class="strength-grid" id="strengthGrid"></div>
+      </div>
+      <div class="config-section">
+        <div class="config-label">选择茶碗器皿</div>
+        <div class="bowl-grid bowl-grid-compact" id="freeBowlGrid"></div>
+      </div>
+      <button type="button" class="btn-primary btn-block" id="btnApplyFree">回席点茶</button>
+    </div>
+  </div>
+
+  <!-- 奉茶结案卡片 -->
+  <div class="overlay hidden" id="resultOverlay" role="dialog" aria-modal="true" aria-labelledby="resultTitle">
+    <div class="modal-card result-card">
+      <div class="result-stamp" id="resultStamp" aria-hidden="true">绝品</div>
+      <h2 id="resultTitle">粉引白碗 · 奉茶毕</h2>
+      <p class="result-poem" id="resultPoem">白釉盛新翠，雪沫初生香。</p>
+      <div class="result-score-row">
+        <span class="result-score" id="resultScore">95</span>
+        <span class="result-unit">分</span>
+        <span class="result-stars" id="resultStars">★★★</span>
+      </div>
+      <div class="result-metrics" id="resultMetrics"></div>
+      <div class="modal-buttons">
+        <button type="button" class="btn-primary btn-block" id="btnNextLevel">下一席</button>
+        <div class="modal-btn-row">
+          <button type="button" class="btn-secondary" id="btnReplay">再点一碗</button>
+          <button type="button" class="btn-secondary" id="btnResultCatalog">茶录</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 纯离线经典脚本顺序加载（严禁 module / import / 外链） -->
+  <script src="levels.js"></script>
+  <script src="engine.js"></script>
+  <script src="audio.js"></script>
+  <script src="app.js"></script>
+  <script src="../../back-pill.js" defer></script>
+</body>
+</html>

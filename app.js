@@ -132,6 +132,118 @@
       total: 20,
       levels: numbered(20).map(n => 'pendul-' + String(n).padStart(2, '0')),
       field: 'completed'
+    },
+    {
+      id: 'chroma-spark-flagship',
+      cover: 'spark',
+      group: 'flagship',
+      badge: '百关旗舰 · 100 关',
+      name: '焰心导火',
+      description: '投入火种顺着外缘脉络烧穿嵌套纸雕色带，盲盒与引信连锁火花四溅。',
+      key: 'spark-flagship-progress-v1',
+      total: 100,
+      count: save => {
+        if (!Array.isArray(save.done)) return 0;
+        const valid = new Set();
+        for (const item of save.done) {
+          if (Number.isInteger(item) && item >= 1 && item <= 100) valid.add(item);
+        }
+        return valid.size;
+      }
+    },
+    {
+      id: 'mag-snap-flagship',
+      cover: 'magnet',
+      group: 'flagship',
+      badge: '百关旗舰 · 100 关',
+      name: '彩磁引力',
+      description: '投放电磁核隔空吸取外缘同色铁片，双极共振连锁清空百幅实验盘面。',
+      key: 'magnet-flagship-progress-v1',
+      total: 100,
+      count: save => {
+        if (!Array.isArray(save.cleared)) return 0;
+        const valid = new Set();
+        for (const item of save.cleared) {
+          if (Number.isInteger(item) && item >= 1 && item <= 100) valid.add(item);
+        }
+        return valid.size;
+      }
+    },
+    {
+      id: '42-coffee-latte',
+      cover: 'latte',
+      group: 'newwave',
+      badge: '治愈手作 · 20 关',
+      freeMode: '含自由吧台',
+      name: '咖啡拉花',
+      description: '沿着温热油脂轻倒奶泡，挥动拉花针勾出郁金香与心形，端出二十杯拿铁。',
+      key: 'coffee-latte-save-v1',
+      total: 20,
+      levels: numbered(20).map(n => 'latte-' + String(n).padStart(2, '0')),
+      field: 'completed'
+    },
+    {
+      id: '78-cloud-sculpt',
+      cover: 'cloud',
+      group: 'newwave',
+      badge: '治愈空间 · 20 关',
+      freeMode: '含自由捏云天',
+      name: '晴空捏云彩',
+      description: '柔风推聚软绵白云团捏出小羊鲸鱼剪影，在四色晴空中微笑着飘过远山。',
+      key: 'cloud-sculpt-save-v1',
+      total: 20,
+      levels: numbered(20).map(n => 'cloud-' + String(n).padStart(2, '0')),
+      field: 'completed'
+    },
+    {
+      id: '82-fruit-peel',
+      cover: 'fruitpeel',
+      group: 'newwave',
+      badge: '物理手感 · 20 关',
+      name: '果皮一刀削',
+      description: '压刀沿水果旋削不断裂螺旋长果皮，断皮可平滑续削，露出水光果肉入盘。',
+      key: 'fruit-peel-save-v1',
+      total: 20,
+      levels: numbered(20).map(n => 'peel-' + String(n).padStart(2, '0')),
+      field: 'completed'
+    },
+    {
+      id: '84-matcha-whisk',
+      cover: 'matcha',
+      group: 'newwave',
+      badge: '宋风茶席 · 20 关',
+      freeMode: '含自由点茶',
+      name: '茶筅点茶打沫',
+      description: '筛粉注汤后执竹茶筅高频 W 字击拂蟹眼青沫，收筅聚出月牙浮丘奉茶。',
+      key: 'matcha-whisk-save-v1',
+      total: 20,
+      levels: numbered(20).map(n => 'matcha-' + String(n).padStart(2, '0')),
+      field: 'completed'
+    },
+    {
+      id: '85-tile-clean',
+      cover: 'tile',
+      group: 'newwave',
+      badge: '高压解压 · 20 关',
+      name: '高压洗砖去苔',
+      description: '切换宽扇水幕与强力旋喷冲刷厚苔泥垢，找回残斑收尾显露彩釉花砖。',
+      key: 'tile-clean-save-v1',
+      total: 20,
+      levels: numbered(20).map(n => 'tile-' + String(n).padStart(2, '0')),
+      field: 'completed'
+    },
+    {
+      id: '86-origami-star',
+      cover: 'star',
+      group: 'newwave',
+      badge: '折纸手作 · 20 关',
+      freeMode: '含自由折星瓶',
+      name: '折纸幸运星',
+      description: '五角打结顺边缠折彩纸条，指腹轻捏鼓成饱满立体星投入玻璃星瓶封塞。',
+      key: 'origami-star-save-v1',
+      total: 20,
+      levels: numbered(20).map(n => 'ostar-' + String(n).padStart(2, '0')),
+      field: 'completed'
     }
   ].map(game => ({ ...game, entry: './games/' + game.id + '/index.html' }));
 

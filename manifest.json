@@ -1,7 +1,7 @@
 {
   "name": "掌心解压小游戏",
   "short_name": "掌心解压",
-  "description": "8 款纯离线高触感解压小游戏精选合集，支持手机全屏畅玩与进度自动保存。",
+  "description": "16 款纯离线高触感解压小游戏精选合集，支持手机全屏畅玩与进度自动保存。",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

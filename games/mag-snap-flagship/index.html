@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#101b2c">
+  <title>彩磁引力 · 电磁弹射百关旗舰版</title>
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="engine.js"></script>
+  <script defer src="levels.js"></script>
+  <script defer src="audio.js"></script>
+  <script defer src="renderer.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand"><span class="magnet-mark" aria-hidden="true"></span><span>彩磁<span>引力</span><small>电磁弹射百关旗舰版</small></span></div>
+      <nav aria-label="游戏功能">
+        <div class="skin-picker">
+          <select id="skin" aria-label="电磁实验台皮肤">
+            <option value="polar">极夜蓝光</option>
+            <option value="copper">铜绿磁坊</option>
+            <option value="obsidian">曜石紫晶</option>
+          </select>
+        </div>
+        <button class="subtle" id="daily"><span aria-hidden="true">◈</span> <span id="daily-label">每日挑战</span></button>
+        <button class="subtle" id="gallery" aria-label="电磁藏品展厅"><span aria-hidden="true">▦</span> <span class="gallery-prefix">电磁藏品</span>展厅 <span class="gallery-count" id="gallery-count">0 / 100</span></button>
+        <button class="icon-button" id="sound" aria-label="切换音效" title="切换音效"><span aria-hidden="true">♪</span></button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="shell">
+    <div class="stage">
+      <div>
+        <div class="eyebrow"><span class="live-dot"></span><span id="stage-number">第 001 关</span><span class="stage-divider"></span><span id="chapter-name">糖果橱窗</span></div>
+        <h1 id="stage-name">草莓汽水</h1>
+      </div>
+      <div class="stage-actions">
+        <button class="subtle" id="help">玩法说明</button>
+        <button class="subtle" id="restart"><span aria-hidden="true">↻</span> 重开</button>
+        <button class="subtle next-button" id="next-stage" hidden>下一关 <span aria-hidden="true">→</span></button>
+      </div>
+    </div>
+
+    <div class="workbench" id="workbench">
+      <section class="panel machine" aria-label="搪瓷铁片盘和电磁核槽">
+        <div class="panel-heading board-heading">
+          <div class="heading-name"><span class="heading-icon" aria-hidden="true">▧</span><h2>搪瓷铁片盘</h2><span class="dimension" id="dimension">14 × 14</span></div>
+          <div id="preview-key" class="preview-key"><span><i></i>入选</span><span><i></i>暂留</span></div>
+          <div class="board-meter"><span id="tile-count">0 / 0</span><progress id="progress" value="0" max="100" aria-label="铁片吸取进度"></progress></div>
+        </div>
+        <div class="board-frame">
+          <div class="board-mount">
+            <canvas id="board" role="img" aria-label="搪瓷铁片像素画"></canvas>
+          </div>
+        </div>
+        <div class="board-footer">
+          <div id="legend" class="legend" aria-label="盘面剩余颜色"></div>
+        </div>
+        <div class="dock">
+          <div class="dock-heading"><h2>电磁核槽</h2><span id="slot-count">0 / 4 占用</span></div>
+          <div class="slots" id="slots"></div>
+        </div>
+      </section>
+
+      <div class="controls">
+        <section class="panel queue-panel" aria-label="电磁核队列">
+          <div class="panel-heading">
+            <div class="heading-name"><span class="heading-icon" aria-hidden="true">▥</span><h2>电磁核队列</h2></div>
+            <span class="mode-chip" id="mechanic">基础工坊</span>
+          </div>
+          <div class="queue-intro" id="queue-intro">点击队首入槽。悬停或点预览查看本批目标。</div>
+          <div class="queues" id="queues"></div>
+          <div class="queue-radar" id="radar"><span class="radar-light" aria-hidden="true">✧</span><span id="radar-text" aria-live="polite">选择一枚电磁核，预览外缘同色铁片。</span></div>
+        </section>
+
+        <section class="panel rescue-panel" aria-label="急救道具">
+          <div class="panel-heading">
+            <div class="heading-name"><span class="heading-icon" aria-hidden="true">✚</span><h2>急救道具</h2></div>
+            <span class="muted">每关各一次</span>
+          </div>
+          <div class="tools" id="tools">
+            <button type="button" data-tool="storm" title="吸取最多六块外缘铁片"><span class="tool-icon storm" aria-hidden="true">ϟ</span><span>磁暴脉冲</span><small id="charge-storm">1 次</small></button>
+            <button type="button" data-tool="clear" title="选择一种颜色并吸清"><span class="tool-icon clear" aria-hidden="true">◎</span><span>定向吸清</span><small id="charge-clear">1 次</small></button>
+            <button type="button" data-tool="shuffle" title="把可吸取更多的卡排到队首"><span class="tool-icon shuffle" aria-hidden="true">⇄</span><span>队列重排</span><small id="charge-shuffle">1 次</small></button>
+          </div>
+        </section>
+
+        <section class="panel playback-panel" aria-label="自动演示和倍速">
+          <button class="demo-button" id="demo">▶ 自动演示</button>
+          <div class="speed" role="group" aria-label="动画倍速">
+            <button data-speed="1" aria-pressed="true">1倍</button><button data-speed="2" aria-pressed="false">2倍</button>
+          </div>
+        </section>
+        <p class="status" id="status" role="status"></p>
+      </div>
+      <canvas class="effects" id="effects" aria-hidden="true"></canvas>
+    </div>
+  </main>
+
+  <dialog id="gallery-dialog" class="gallery-dialog" aria-labelledby="gallery-title">
+    <div class="dialog-heading"><div><div class="eyebrow">藏品档案</div><h2 id="gallery-title">电磁藏品展厅</h2></div><button class="icon-button" data-close aria-label="关闭展厅">×</button></div>
+    <div class="gallery-overview"><p class="dialog-summary" id="gallery-summary"></p><span class="star-total" id="gallery-stars">★ 0 / 300</span></div>
+    <div class="gallery-layout">
+      <div class="chapters" id="chapters" aria-label="展厅章节"></div>
+      <div class="gallery-main"><div class="gallery-theme"><h3 id="gallery-theme"></h3><p id="gallery-description"></p></div><div class="exhibits" id="exhibits"></div></div>
+    </div>
+  </dialog>
+
+  <dialog id="help-dialog" class="small-dialog" aria-labelledby="help-title">
+    <div class="dialog-heading"><h2 id="help-title">玩法说明</h2><button class="icon-button" data-close aria-label="关闭玩法说明">×</button></div>
+    <ol class="rules">
+      <li>点任一列的队首，将电磁核放进空槽。它只扫描与盘外相通的同色铁片，配额归零后离槽。</li>
+      <li>一批最多吸三片。首片直接选中，之后每片与本批已选铁片的曼哈顿距离至少为 3。双框是入选，细框是因间距暂留。</li>
+      <li>第 21 关起，部分电磁核以盲盒入列，推至队首时显色。第 46 关起，带双极标记的铁片会额外吸走配对的同色四邻铁片，配对片无需配额。</li>
+      <li>槽位塞满后，可用急救道具、解锁第五槽或重开。键盘 1、2、3 可派发对应队首。</li>
+      <li>用初始四槽且全程未使用道具，通关得 ★★★。启用第五槽或使用道具，得 ★★☆。展厅保留每关最高星级。</li>
+    </ol>
+  </dialog>
+
+  <dialog id="clear-dialog" class="small-dialog" aria-labelledby="clear-title">
+    <div class="dialog-heading"><h2 id="clear-title">定向吸清</h2><button class="icon-button" data-close aria-label="取消选择">×</button></div>
+    <p class="dialog-summary">选择一种颜色，吸清盘面上的所有同色片并同步扣除配额。</p>
+    <div class="color-choices" id="color-choices"></div>
+  </dialog>
+
+  <dialog id="unlock-dialog" class="small-dialog" aria-labelledby="unlock-title">
+    <div class="dialog-heading"><div><div class="eyebrow">备用接口</div><h2 id="unlock-title">解锁第五电磁核槽</h2></div><button class="icon-button" data-close aria-label="取消解锁">×</button></div>
+    <p class="dialog-summary">完成一次离线模拟激励，本局就能多放一枚电磁核。启用后本局通关为两星。</p>
+    <div class="unlock-progress" id="unlock-progress" hidden><progress max="100" value="0" aria-label="激励模拟进度"></progress><span>正在校准备用接口</span></div>
+    <button class="primary" id="activate-extra">▶ 开始模拟激励</button>
+  </dialog>
+
+  <dialog id="result-dialog" class="small-dialog result-dialog" aria-labelledby="result-title">
+    <div class="dialog-heading"><div><div class="eyebrow" id="result-kicker">藏品收录</div><h2 id="result-title">铁片已全部归仓</h2></div><button class="icon-button" data-close aria-label="关闭结果">×</button></div>
+    <div class="result-piece" id="result-piece" hidden><canvas id="result-art" aria-hidden="true"></canvas></div>
+    <div class="result-rating" id="result-rating" hidden>
+      <div><strong class="rating-stars" id="result-stars"></strong><span id="result-grade"></span></div>
+      <div><span id="result-best"></span><span class="star-total" id="result-total"></span></div>
+    </div>
+    <p class="dialog-summary" id="result-summary"></p>
+    <div class="dialog-actions"><button class="subtle" id="result-retry">再玩一次</button><button class="primary" id="result-next">下一关 →</button></div>
+  </dialog>
+
+  <noscript>需要启用浏览器的 JavaScript 才能运行游戏。</noscript>
+  <script src="../../back-pill.js" defer></script>
+</body>
+</html>

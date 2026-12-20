@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f4eee4">
+  <title>咖啡拉花 · 午后咖啡馆</title>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="levels.js"></script>
+  <script defer src="engine.js"></script>
+  <script defer src="audio.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="shell topbar-inner">
+      <div class="brand"><span class="brand-mark" aria-hidden="true"><i class="icon icon-cup"></i></span><span>午后咖啡馆</span></div>
+      <div class="preferences" aria-label="游戏设置">
+        <button id="sound" class="quiet-button" type="button" aria-pressed="true"><span class="icon icon-sound" aria-hidden="true"></span><span>声音</span></button>
+        <button id="motion" class="quiet-button" type="button" aria-pressed="false"><span class="icon icon-motion" aria-hidden="true"></span><span>减弱动效</span></button>
+      </div>
+    </div>
+  </header>
+
+  <main class="shell">
+    <div class="game-heading">
+      <div><h1>咖啡拉花</h1><p>倒一杯咖啡，拉一朵花。</p></div>
+      <div class="mode-switch" aria-label="游戏模式">
+        <button id="order-mode" type="button" aria-pressed="true">订单挑战</button>
+        <button id="free-mode" type="button" aria-pressed="false">自由吧台</button>
+      </div>
+    </div>
+
+    <div class="game-grid">
+      <section class="workbench" aria-label="拉花工作台">
+        <div class="stage" id="stage">
+          <canvas id="cup" width="820" height="514" tabindex="0" aria-label="咖啡杯面，按住拖动拉花" aria-describedby="drawing-help">这个游戏需要支持画布的浏览器。</canvas>
+          <div class="stage-label"><span id="stage-kicker" class="stage-kicker">制作中 · 第 01 杯</span><strong id="stage-name">经典爱心</strong></div>
+          <button id="show-guide" class="guide-toggle" type="button" aria-label="拉花引导" aria-pressed="true"><span class="icon icon-guide" aria-hidden="true"></span><span id="guide-label">引导 1 / 3</span></button>
+          <div class="coffee-tag"><span id="base-dot" class="base-dot"></span><span id="stage-base">意式浓缩</span></div>
+          <span id="stage-score" class="stage-score" aria-hidden="true">匹配度 0%</span>
+          <div id="stage-result" class="stage-result" hidden>已出杯</div>
+        </div>
+
+        <div class="toolbox">
+          <div class="tool-row">
+            <div class="tool-picker" aria-label="拉花工具">
+              <button type="button" class="tool" data-tool="pour" aria-pressed="true"><span class="tool-symbol"><i class="icon icon-pour" aria-hidden="true"></i></span><span>奶缸</span></button>
+              <button type="button" class="tool" data-tool="etch" aria-pressed="false"><span class="tool-symbol"><i class="icon icon-etch" aria-hidden="true"></i></span><span>拉花针</span></button>
+              <button type="button" class="tool" data-tool="cocoa" aria-pressed="false"><span class="tool-symbol"><i class="icon icon-cocoa" aria-hidden="true"></i></span><span>可可笔</span></button>
+            </div>
+            <div id="sizes" class="size-picker" aria-label="奶流宽度">
+              <button type="button" data-size="fine" aria-pressed="false"><span class="size-dot fine" aria-hidden="true"></span>细</button>
+              <button type="button" data-size="medium" aria-pressed="false"><span class="size-dot medium" aria-hidden="true"></span>中</button>
+              <button type="button" data-size="wide" aria-pressed="true"><span class="size-dot wide" aria-hidden="true"></span>宽</button>
+            </div>
+          </div>
+          <div class="tool-footer">
+            <p id="drawing-help"><span id="tool-hint">按住拖动注奶，停留铺开奶泡</span><span class="key-hint">。方向键移动，按住空格落笔。</span></p>
+            <div class="edit-actions">
+              <button id="undo" class="text-button" type="button" disabled><i class="icon icon-undo" aria-hidden="true"></i>撤销</button>
+              <button id="reset" class="text-button" type="button"><i class="icon icon-reset" aria-hidden="true"></i>重铺</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <aside class="sidebar" aria-label="订单与出杯">
+        <section class="side-card order-card" id="order-card" aria-labelledby="order-title">
+          <div class="ticket"><span id="order-number">订单 01</span><span id="order-base">意式浓缩</span></div>
+          <h2 id="order-title">经典爱心</h2>
+          <p id="order-note">先倒出饱满的两瓣，再把中间的奶泡向下拉成尖尾。</p>
+
+          <div class="score-block">
+            <div class="score-label"><span>匹配度</span><strong id="score">0%</strong></div>
+            <div id="score-bar" class="score-bar" role="progressbar" aria-label="匹配度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span></span><i aria-hidden="true"></i></div>
+            <div id="score-note" class="score-note">达到 82% 即可出杯</div>
+          </div>
+
+          <div class="step" id="step">
+            <div><strong id="step-number">第 1 笔 / 共 3 笔</strong><span id="step-hint">用宽奶流沿金色引导线倾奶</span></div>
+            <div class="step-buttons"><button id="step-prev" type="button" aria-label="上一笔" title="上一笔">‹</button><button id="step-next" type="button" aria-label="下一笔" title="下一笔">›</button></div>
+          </div>
+
+          <button id="serve" type="button" class="serve" disabled><i class="icon icon-cup" aria-hidden="true"></i><span>盖戳出杯</span></button>
+        </section>
+
+        <section class="side-card order-card free-card" id="free-card" aria-labelledby="free-title" hidden>
+          <div class="ticket"><span>自由创作</span></div>
+          <h2 id="free-title">自由吧台</h2>
+          <p>选杯子和基底，画一个自己的图案。</p>
+          <div class="free-options">
+            <fieldset><legend>咖啡基底</legend><div id="bases" class="option-group"></div></fieldset>
+            <fieldset><legend>杯型</legend><div id="cups" class="option-group"></div></fieldset>
+          </div>
+          <button id="free-serve" type="button" class="serve"><i class="icon icon-cup" aria-hidden="true"></i>端上吧台</button>
+        </section>
+
+        <section class="side-card menu-card" aria-labelledby="menu-title">
+          <div class="menu-header"><h2 id="menu-title">咖啡订单</h2><span id="progress">已出杯 0 / 20</span></div>
+          <div id="orders" class="orders"></div>
+        </section>
+      </aside>
+    </div>
+    <p id="announcement" class="sr-only" role="status"></p>
+  </main>
+  <script src="../../back-pill.js" defer></script>
+</body>
+</html>

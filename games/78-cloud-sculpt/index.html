@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f5f3ed">
+  <meta name="description" content="把散开的棉花云拢成白日梦里的一幅画。">
+  <title>晴空捏云彩</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="levels.js" defer></script>
+  <script src="engine.js" defer></script>
+  <script src="audio.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <main class="shell">
+    <header class="masthead">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true"><canvas data-icon="cloud" width="48" height="48"></canvas></span>
+        <div>
+          <h1>晴空捏云彩</h1>
+          <p>抬头，把今天的天空捏成喜欢的样子。</p>
+        </div>
+      </div>
+      <div class="preferences" aria-label="游戏设置">
+        <button class="quiet-button" id="sound" type="button" aria-pressed="false"><canvas data-icon="sound" width="40" height="40" aria-hidden="true"></canvas><span>静音</span></button>
+        <button class="quiet-button" id="motion" type="button" aria-pressed="false"><canvas data-icon="motion" width="40" height="40" aria-hidden="true"></canvas><span>减弱动效</span></button>
+      </div>
+    </header>
+
+    <div class="workspace">
+      <section class="scene-card" aria-label="捏云画布">
+        <div class="scene" id="scene">
+          <canvas id="sky" width="640" height="460" aria-label="用手指或鼠标在天空中塑造云朵"></canvas>
+          <div class="scene-heading">
+            <p id="picture-index">第 01 幅</p>
+            <h2 id="picture-name">棉花糖小羊</h2>
+          </div>
+          <span class="sky-name" id="sky-name">清晨粉霞</span>
+          <div class="result" id="result" hidden>
+            <p>白日梦成形了</p>
+            <h3 id="result-name"></h3>
+            <button class="next-button" id="next" type="button">下一幅 <span aria-hidden="true">→</span></button>
+          </div>
+        </div>
+        <div class="scene-footer">
+          <div><canvas data-icon="hand" width="36" height="36" aria-hidden="true"></canvas><span id="gesture-note">按住云团，沿点线轮廓轻轻拢进去。</span></div>
+          <button class="text-button" id="hint" type="button" aria-pressed="false">位置提示</button>
+        </div>
+      </section>
+
+      <aside class="controls" aria-label="捏云工具">
+        <section class="match" id="match-panel" aria-label="剪影契合进度">
+          <div class="match-top">
+            <canvas class="preview" id="preview" width="176" height="124" aria-hidden="true"></canvas>
+            <div class="match-number">
+              <p>剪影契合</p>
+              <strong id="score">0%</strong>
+            </div>
+          </div>
+          <div class="progress" id="progress" role="progressbar" aria-label="剪影契合" aria-valuenow="0"><div id="progress-fill"></div></div>
+        </section>
+        <p class="picture-note" id="picture-note"></p>
+
+        <section class="free-skies" id="free-skies" aria-label="选择晴空天色" hidden>
+          <h3>晴空天色</h3>
+          <div id="sky-options"></div>
+        </section>
+
+        <section class="tools" aria-label="选择捏云工具">
+          <h3>捏云工具</h3>
+          <div class="tool-grid">
+            <button type="button" data-tool="sculpt" aria-pressed="true"><canvas data-icon="gather" width="44" height="44" aria-hidden="true"></canvas>拢云</button>
+            <button type="button" data-tool="wind" aria-pressed="false"><canvas data-icon="wind" width="44" height="44" aria-hidden="true"></canvas>小扇微风</button>
+            <button type="button" data-tool="add" aria-pressed="false"><canvas data-icon="add" width="44" height="44" aria-hidden="true"></canvas>添一朵</button>
+            <button type="button" data-tool="remove" aria-pressed="false"><canvas data-icon="remove" width="44" height="44" aria-hidden="true"></canvas>收起小云</button>
+          </div>
+          <label id="size-control" class="size-control" hidden>云朵大小<input id="cloud-size" type="range" min="10" max="46" value="23"></label>
+        </section>
+        <div class="actions">
+          <button class="quiet-button" id="undo" type="button" title="撤回（按 Ctrl + Z）"><canvas data-icon="undo" width="36" height="36" aria-hidden="true"></canvas>撤回</button>
+          <button class="quiet-button" id="reset" type="button"><canvas data-icon="reset" width="36" height="36" aria-hidden="true"></canvas>重新捏</button>
+        </div>
+      </aside>
+    </div>
+
+    <section class="collection" aria-label="云画册">
+      <div class="collection-top">
+        <div class="collection-title"><h2>云画册</h2><span id="collection-count">已收集 0 / 20</span></div>
+        <div class="collection-actions">
+          <button class="text-button" id="free" type="button" aria-pressed="false">自由捏云天</button>
+          <button class="quiet-button" id="open-album" type="button">全部云画 <span aria-hidden="true">↗</span></button>
+        </div>
+      </div>
+      <div class="shelf" id="shelf" aria-label="附近的云画"></div>
+    </section>
+    <div class="sr-only" id="announcement" aria-live="polite"></div>
+  </main>
+
+  <dialog id="album" aria-labelledby="album-title">
+    <div class="album-heading">
+      <div><h2 id="album-title">云画册</h2><p>选一幅想捏的白日梦。</p></div>
+      <button class="quiet-button" id="close-album" type="button">关闭</button>
+    </div>
+    <div class="album-grid" id="album-grid"></div>
+  </dialog>
+  <script src="../../back-pill.js" defer></script>
+</body>
+</html>

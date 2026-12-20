@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#141020">
+  <title>焰心导火 · 脉络烧穿百关旗舰版</title>
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="engine.js"></script>
+  <script defer src="levels.js"></script>
+  <script defer src="audio.js"></script>
+  <script defer src="renderer.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <header class="masthead">
+    <div class="masthead-inner">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true"><i></i></span>
+        <div><strong>焰心导火</strong><span>脉络烧穿百关旗舰版</span></div>
+      </div>
+      <nav class="top-actions" aria-label="游戏导航">
+        <label class="skin-picker">
+          <select id="skin" aria-label="纸雕灯台皮肤">
+            <option value="indigo">深靛星夜</option>
+            <option value="lacquer">朱漆暗纹</option>
+            <option value="celadon">松烟青瓷</option>
+          </select>
+        </label>
+        <button id="gallery-open" class="nav-button" type="button" aria-label="图鉴展厅"><span aria-hidden="true">▤</span> 图鉴<span class="nav-extra">展厅</span></button>
+        <button id="daily-open" class="nav-button daily-top" type="button"><span aria-hidden="true">✦</span> 今日<span class="nav-extra">挑战</span></button>
+        <button id="campaign-back" class="nav-button" type="button" aria-label="返回百关" hidden><span class="nav-extra">返回</span>百关</button>
+        <button id="sound" class="sound-button" type="button" aria-pressed="true" aria-label="静音" title="静音"><span aria-hidden="true">♫</span></button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="shell">
+    <div class="title-row">
+      <div class="work-title">
+        <div class="breadcrumb" id="breadcrumb"></div>
+        <h1 id="level-title">琥珀叶脉</h1>
+      </div>
+      <div class="title-actions">
+        <div class="segmented" role="group" aria-label="燃烧倍速">
+          <button id="speed-1" type="button" aria-pressed="true" aria-label="一倍速">1×</button>
+          <button id="speed-2" type="button" aria-pressed="false" aria-label="二倍速">2×</button>
+        </div>
+        <button id="auto" class="demo-button" type="button" aria-pressed="false"><span aria-hidden="true">▶</span> 自动演示</button>
+      </div>
+    </div>
+
+    <div class="workbench">
+      <aside class="journey panel" aria-label="主线进度">
+        <header class="panel-title"><span class="mini-icon violet" aria-hidden="true">◇</span><h2>百关旅程</h2></header>
+        <div class="journey-body">
+          <div class="chapter-kicker" id="chapter-counter"></div>
+          <h3 id="chapter-name"></h3>
+          <div class="chapter-grid" id="chapter-grid" aria-label="本章关卡"></div>
+          <div class="journey-tally"><span>已收录纸雕</span><strong id="work-count">0 / 100</strong></div>
+          <div class="small-meter" id="campaign-meter" role="progressbar" aria-label="展厅收录进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span></span></div>
+          <button id="journey-gallery" class="text-button" type="button">浏览十章 <span aria-hidden="true">→</span></button>
+        </div>
+        <div class="paper-note">
+          <span class="note-star" aria-hidden="true">✧</span>
+          <h3 id="note-title">外缘起火</h3>
+          <p id="note-copy"></p>
+        </div>
+        <button id="reset" class="reset-button" type="button"><span aria-hidden="true">↻</span> 重新刻这关</button>
+      </aside>
+
+      <section class="game panel" aria-label="纸雕工坊">
+        <div class="art-head">
+          <div class="art-label"><span class="status-orb" aria-hidden="true"></span><span id="dimensions">14 × 14</span><span class="fine-divider"></span><span id="mode-label">纸雕画布</span></div>
+          <div class="burn-count"><span>已燃</span><strong id="burn-readout">0</strong><span id="burn-total"></span></div>
+        </div>
+        <div class="burn-meter" id="burn-meter" role="progressbar" aria-label="本关燃烧进度" aria-valuemin="0" aria-valuenow="0"><span></span></div>
+        <div id="stage" class="stage">
+          <canvas id="paper" tabindex="-1" role="img" aria-label="可蔓燃的纸雕画作"></canvas>
+          <div class="stage-label" aria-hidden="true"><span></span><i></i><span></span></div>
+        </div>
+        <div id="readout" class="readout" role="status" aria-live="polite"><span aria-hidden="true">✧</span><span id="message"></span></div>
+
+        <div class="controls">
+          <section aria-label="灯台">
+            <div class="control-label"><h2>灯台</h2><span id="lamp-readout"></span></div>
+            <div id="lamps" class="lamps"></div>
+          </section>
+          <section aria-label="火种队列">
+            <div class="control-label queue-label"><h2>火种队列</h2><span id="queue-readout"></span></div>
+            <div id="queues" class="queues"></div>
+          </section>
+        </div>
+      </section>
+
+      <aside class="supplies panel" aria-label="急救道具和火锋提示">
+        <header class="panel-title"><span class="mini-icon gold" aria-hidden="true">✦</span><h2>急救匣</h2></header>
+        <div class="tools" id="tools">
+          <button class="tool-button" type="button" data-tool="through" aria-pressed="false"><span class="tool-mark through" aria-hidden="true">⌁</span><span class="tool-copy"><strong>全脉贯通</strong><small>从任意切面点同色</small></span><span class="quantity">1</span></button>
+          <button class="tool-button" type="button" data-tool="suction" aria-pressed="false"><span class="tool-mark suction" aria-hidden="true">◎</span><span class="tool-copy"><strong>定向吸清</strong><small>吸走至多八枚同色</small></span><span class="quantity">1</span></button>
+          <button class="tool-button" type="button" data-tool="shuffle" aria-pressed="false"><span class="tool-mark shuffle" aria-hidden="true">↝</span><span class="tool-copy"><strong>队列重排</strong><small>把能点的牌推到前方</small></span><span class="quantity">1</span></button>
+        </div>
+        <div class="field-guide">
+          <h3>火锋图例</h3>
+          <div><span class="guide-depth" aria-hidden="true">1</span><span>数字是蔓燃层次</span></div>
+          <div><span class="guide-cut" aria-hidden="true"></span><span>虚线是配额截断</span></div>
+          <div><span class="guide-dark" aria-hidden="true"></span><span>暗边留给下一火</span></div>
+          <div id="fuse-key" hidden><span class="guide-fuse" aria-hidden="true">✦</span><span>引信赠送火锋</span></div>
+        </div>
+      </aside>
+    </div>
+  </main>
+
+  <dialog id="gallery" class="dialog gallery-dialog" aria-labelledby="gallery-title">
+    <header class="dialog-heading"><div><div class="chapter-kicker" id="gallery-count"></div><h2 id="gallery-title">纸雕图鉴展厅</h2></div><button id="gallery-close" class="dialog-close" type="button" aria-label="关闭图鉴">×</button></header>
+    <div class="gallery-rating">
+      <strong id="gallery-stars">★ 0 / 300</strong>
+      <span>★★★ 四槽无道具 · ★★☆ 辅助通关</span>
+    </div>
+    <div id="gallery-tabs" class="gallery-tabs" aria-label="图鉴章节"></div>
+    <div id="gallery-works" class="gallery-works"></div>
+  </dialog>
+
+  <dialog id="reward" class="dialog small-dialog" aria-labelledby="reward-title">
+    <header class="dialog-heading"><div><div class="chapter-kicker">扩展槽</div><h2 id="reward-title">点亮第五座灯台</h2></div><button id="reward-close" class="dialog-close" type="button" aria-label="取消解锁">×</button></header>
+    <p>模拟领取激励，即可在本局再放一枚火种。离线游玩全程无广告。</p>
+    <div class="dialog-actions"><button id="reward-accept" class="demo-button" type="button">✦ 模拟领取</button></div>
+  </dialog>
+
+  <dialog id="victory" class="dialog small-dialog victory-dialog" aria-labelledby="victory-title">
+    <div class="victory-emblem" aria-hidden="true">✦</div>
+    <header class="dialog-heading"><div><div class="chapter-kicker" id="victory-eyebrow"></div><h2 id="victory-title"></h2></div><button id="victory-close" class="dialog-close" type="button" aria-label="关闭通关结果">×</button></header>
+    <div id="victory-rating" class="victory-rating" hidden><strong id="victory-stars"></strong><span id="victory-grade"></span></div>
+    <p id="victory-copy"></p>
+    <div class="dialog-actions"><button id="victory-retry" class="nav-button" type="button">再刻一次</button><button id="victory-next" class="demo-button" type="button"></button></div>
+  </dialog>
+  <script src="../../back-pill.js" defer></script>
+</body>
+</html>

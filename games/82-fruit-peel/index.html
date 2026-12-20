@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#F5EDE0">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="format-detection" content="telephone=no">
+  <title>果皮一刀削</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="app-shell">
+    <!-- 顶部极简信息与开关栏 -->
+    <header class="top-bar" role="banner">
+      <button type="button" id="btn-gallery" class="icon-chip" aria-label="打开水果图鉴" aria-expanded="false" aria-controls="gallery-modal">
+        <span class="chip-icon" aria-hidden="true">◎</span>
+        <span id="progress-badge" class="chip-label">0/20</span>
+      </button>
+
+      <div class="fruit-heading">
+        <div class="fruit-title-row">
+          <span id="fruit-index" class="fruit-no">01</span>
+          <h1 id="fruit-name" class="fruit-name">富士苹果</h1>
+        </div>
+        <p id="fruit-subtitle" class="fruit-subtitle">秋霜红纹 · 清脆甘甜</p>
+      </div>
+
+      <div class="top-actions">
+        <button type="button" id="btn-motion" class="icon-btn" aria-label="切换减弱动效" aria-pressed="false" title="减弱动效">
+          <span id="motion-icon" aria-hidden="true">✦</span>
+        </button>
+        <button type="button" id="btn-mute" class="icon-btn" aria-label="切换静音" aria-pressed="false" title="音效开关">
+          <span id="mute-icon" aria-hidden="true">♫</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- 主削皮舞台 -->
+    <main class="stage-wrap">
+      <!-- 顶部轻量状态胶囊 -->
+      <div class="hud-strip" aria-live="polite">
+        <div id="status-pill" class="status-pill">
+          <span id="status-dot" class="status-dot"></span>
+          <span id="status-text">按住金环顺时针画圈起皮</span>
+        </div>
+        <div class="metrics-mini" aria-label="当前削皮数据">
+          <span id="metric-coverage" class="metric-item">0%</span>
+          <span class="metric-sep">·</span>
+          <span id="metric-turns" class="metric-item">0.0 圈</span>
+        </div>
+      </div>
+
+      <!-- 交互画布 -->
+      <div id="canvas-holder" class="canvas-holder">
+        <canvas id="game-canvas" aria-label="果皮一刀削操作画布"></canvas>
+      </div>
+
+      <!-- 入盘赏果结算浮卡（置于舞台下方，避免遮挡中央白瓷果盘与果肉） -->
+      <section id="plate-card" class="plate-card" hidden aria-live="polite">
+        <div class="plate-card-head">
+          <div id="plate-medal" class="plate-medal">一刀不断</div>
+          <div class="plate-title-group">
+            <h2 id="plate-title" class="plate-title">富士苹果已去皮</h2>
+            <p id="plate-texture" class="plate-texture">奶白脆肉，咬感爽利，汁水盈亮</p>
+          </div>
+        </div>
+        <div class="plate-stats">
+          <div class="stat-box">
+            <span class="stat-value" id="stat-ribbon">0.0 cm</span>
+            <span class="stat-label">最长不断皮</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-value" id="stat-turns">0.0 圈</span>
+            <span class="stat-label">果皮总圈数</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-value" id="stat-breaks">0 次</span>
+            <span class="stat-label">中途断皮</span>
+          </div>
+        </div>
+        <div class="plate-actions">
+          <button type="button" id="btn-replay" class="action-btn secondary">再削一颗</button>
+          <button type="button" id="btn-next" class="action-btn primary">下一颗水果</button>
+        </div>
+      </section>
+    </main>
+
+    <!-- 底部单手轻操作条 -->
+    <footer class="bottom-bar" role="contentinfo">
+      <button type="button" id="btn-reset" class="bar-btn" aria-label="重削当前水果">
+        <span aria-hidden="true">↺</span>
+        <span>重削</span>
+      </button>
+      <button type="button" id="btn-step" class="bar-btn step-btn" aria-label="轻点顺削一段">
+        <span aria-hidden="true">↻</span>
+        <span>顺削一段</span>
+      </button>
+      <button type="button" id="btn-skip-next" class="bar-btn" aria-label="切换下一颗水果">
+        <span>下一颗</span>
+        <span aria-hidden="true">→</span>
+      </button>
+    </footer>
+  </div>
+
+  <!-- 20 种水果图鉴弹层 -->
+  <div id="gallery-modal" class="modal-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="gallery-title">
+    <div class="modal-sheet">
+      <div class="modal-head">
+        <div>
+          <h2 id="gallery-title" class="modal-title">水果图鉴 · 20 味</h2>
+          <p id="gallery-summary" class="modal-summary">已入盘 0 / 20 · 金章 0 枚</p>
+        </div>
+        <button type="button" id="btn-close-gallery" class="icon-btn close-btn" aria-label="关闭水果图鉴">✕</button>
+      </div>
+      <div id="gallery-grid" class="gallery-grid"></div>
+    </div>
+  </div>
+
+  <script src="levels.js"></script>
+  <script src="engine.js"></script>
+  <script src="audio.js"></script>
+  <script src="app.js"></script>
+  <script src="../../back-pill.js" defer></script>
+</body>
+</html>
